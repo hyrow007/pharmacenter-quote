@@ -12,7 +12,7 @@ import s from "../kpi.module.css";
 export const dynamic = "force-dynamic";
 export const metadata = { title: "KPIs · Sales" };
 
-const LOOKBACKS = [3, 6, 12];
+const LOOKBACKS = [3, 6, 12, 18];
 
 export default async function SalesPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const { supabase, email, lang, t } = await kpiPage();
@@ -25,7 +25,7 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
   if (toM > thisMonth) toM = thisMonth;
   if (fromM > toM) [fromM, toM] = [toM, fromM];
   const top = Math.min(10, Math.max(1, Number(one(sp.top)) || 6));
-  const lookback = LOOKBACKS.includes(Number(one(sp.lookback))) ? Number(one(sp.lookback)) : 6;
+  const lookback = LOOKBACKS.includes(Number(one(sp.lookback))) ? Number(one(sp.lookback)) : 18; // user, 2026-11-28: 18 months is the default
   const includeHouse = one(sp.house) === "1";
 
   const from = `${fromM}-01`;

@@ -106,7 +106,7 @@ export const ordersMetrics: MetricSource = async (supabase) => {
   const from30 = addDays(today, -29);
   const sales = fulfilled ? salesByCustomer(fulfilled, from30, today, { includeHouse: false }) : null;
   const from90 = addMonths(today, -3);
-  const nc = fulfilled ? newCustomers(fulfilled, from90, today, 6, { includeHouse: false }) : null;
+  const nc = fulfilled ? newCustomers(fulfilled, from90, today, 18, { includeHouse: false }) : null;
 
   const revenue: Metric = {
     id: "orders.revenue_30d",
@@ -136,7 +136,7 @@ export const ordersMetrics: MetricSource = async (supabase) => {
     direction: "up",
     alarm: { changePct: 50, vsDays: 30 },
     coverage: nc ? { known: nc.ordersKnown, total: nc.ordersTotal } : undefined,
-    note: { en: "New = no fulfilled order in the 6 months before.", es: "Nuevo = sin órdenes despachadas en los 6 meses anteriores." },
+    note: { en: "New = no fulfilled order in the 18 months before.", es: "Nuevo = sin órdenes despachadas en los 18 meses anteriores." },
     detail: nc
       ? {
           revenue: Math.round(nc.revenue * 100) / 100,
