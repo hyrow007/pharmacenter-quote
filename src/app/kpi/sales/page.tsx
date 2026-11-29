@@ -1,5 +1,5 @@
 import AppHeader from "../../_components/AppHeader";
-import { addMonths, firstDay, loadFulfilled, monthEnd, newCustomers, salesByCustomer } from "@/app/orders/_lib/revenue";
+import { addMonths, firstDay, loadFirstOrdered, loadFulfilled, monthEnd, newCustomers, salesByCustomer } from "@/app/orders/_lib/revenue";
 import LineChart, { PALETTE } from "../_components/LineChart";
 import { fmtDay, fmtMonth, fmtPct, fmtUsd, fmtUsdCompact, kpiPage, one } from "../_lib/pageCtx";
 import { plantToday } from "../_lib/run";
@@ -31,11 +31,11 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
   const from = `${fromM}-01`;
   const to = toM === thisMonth ? today : monthEnd(toM);
 
-  const rows = await loadFulfilled(supabase);
+  const [rows, firstOrdered] = await Promise.all([loadFulfilled(supabase), loadFirstOrdered(supabase)]);
   const first = rows ? firstDay(rows) : null;
   const last = rows && rows.length ? rows[rows.length - 1].day : null;
   const sales = rows ? salesByCustomer(rows, from, to, { includeHouse }) : null;
-  const nc = rows ? newCustomers(rows, from, to, lookback, { includeHouse }) : null;
+  const nc = rows ? newCustomers(rows, from, to, lookback, { includeHouse, firstOrdered }) : null;
 
   // Chart: top N customers + everyone else, one line per month.
   const months = sales?.months ?? [];
@@ -191,6 +191,7 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
                   <thead>
                     <tr>
                       <th>{t("colCustomer")}</th>
+                      <th>{t("colFirstOrdered")}</th>
                       <th>{t("colFirst")}</th>
                       <th className={s.num}>{t("colOrders")}</th>
                       <th className={s.num}>{t("colRevenue")}</th>
@@ -202,6 +203,7 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
                     {nc.customers.map((c) => (
                       <tr key={c.key}>
                         <td>{c.name}</td>
+                        <td>{c.firstOrdered ? fmtDay(c.firstOrdered, lang) : "—"}</td>
                         <td>{fmtDay(c.firstDay, lang)}</td>
                         <td className={s.num}>{c.orders}</td>
                         <td className={s.num}>{fmtUsd(c.revenue, lang)}</td>
@@ -213,6 +215,7 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
                   <tfoot>
                     <tr>
                       <td>{t("total")}</td>
+                      <td />
                       <td />
                       <td className={s.num}>{nc.ordersTotal}</td>
                       <td className={s.num}>{fmtUsd(nc.revenue, lang)}</td>

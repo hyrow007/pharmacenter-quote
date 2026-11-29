@@ -6,6 +6,10 @@ import AppHeader from "../../../../_components/AppHeader";
 import { getLangFromCookie } from "@/lib/i18n/server";
 import { makeT } from "@/lib/i18n/dict";
 import SoChat from "@/app/orders/_components/SoChat";
+import ReadinessRow, {
+  type ReadinessItem,
+  type ReadinessMark,
+} from "@/app/orders/_components/ReadinessRow";
 import { loadBoardOrder, neighbours } from "@/app/orders/_lib/boardOrder";
 import { describeFreshness } from "@/lib/freshness";
 
@@ -89,62 +93,10 @@ export default async function SalesOrderDetailPage({
     synced_at: string | null;
   };
 
-  // Meeting notes about this SO — newest session first. Joins the
-  // session date + type name inline so we can render the timeline
-  // without a second lookup.
-  const { data: noteRowsRaw } = await supabase
-    .from("meeting_so_notes")
-    .select(
-      "id, session_id, note_md, note_md_es, action_items, action_items_es, status_flag, fishbowl_snapshot, customer_mismatch, customer_hint, product_mismatch, product_hint, created_at, " +
-        "meeting_sessions(session_date, source, meeting_type_id)",
-    )
-    .eq("so_number", so)
-    .order("created_at", { ascending: false })
-    .limit(100);
-
-  // Same cast-through-unknown escape hatch as the row fetch above —
-  // supabase-js can't type a runtime-composed .select() string.
-  const noteRowsUntyped = (noteRowsRaw ?? []) as unknown as Array<{
-    id: string;
-    session_id: string;
-    note_md: string | null;
-    note_md_es: string | null;
-    action_items: Array<{
-      text?: string;
-      owner?: string;
-      due_date?: string;
-      done?: boolean;
-    }> | null;
-    action_items_es: Array<{
-      text?: string;
-      owner?: string;
-      due_date?: string;
-      done?: boolean;
-    }> | null;
-    status_flag: string | null;
-    fishbowl_snapshot: Record<string, unknown> | null;
-    customer_mismatch: boolean | null;
-    customer_hint: string | null;
-    product_mismatch: boolean | null;
-    product_hint: string | null;
-    created_at: string;
-    meeting_sessions: {
-      session_date: string | null;
-      source: string | null;
-      meeting_type_id: string | null;
-    } | null;
-  }>;
-  // Pick the Spanish variant when the visitor is on ES.
-  const noteRows = noteRowsUntyped.map((n) => ({
-    ...n,
-    note_md: lang === "es" && n.note_md_es ? n.note_md_es : n.note_md,
-    action_items:
-      lang === "es" &&
-      Array.isArray(n.action_items_es) &&
-      n.action_items_es.length > 0
-        ? n.action_items_es
-        : n.action_items,
-  }));
+  // The meeting-notes fetch lived here. It fed the timeline section that
+  // came off this page on 2026-11-29, and nothing else read it, so the
+  // query went with it rather than loading 100 rows per page view for a
+  // section that no longer renders. meeting_so_notes itself is untouched.
 
   const items = (row.items ?? []).filter((it) =>
     it.type_id ? SALE_TYPE_IDS.has(it.type_id) : false,
@@ -197,6 +149,15 @@ export default async function SalesOrderDetailPage({
     )
     .contains("so_numbers", [row.so_number])
     .order("date_issued", { ascending: false });
+  // The five marks the Tuesday meeting sets by hand. No row for an item
+  // means unmarked, which the row renders as a grey dash -- see the comment
+  // in ReadinessRow for why that is a real state and not a default.
+  const { data: readinessRaw } = await supabase
+    .from("so_readiness")
+    .select("item, state, set_by, set_by_name, set_at")
+    .eq("so_number", row.so_number);
+  const readiness = (readinessRaw ?? []) as unknown as ReadinessMark[];
+
   // Work orders for this SO. Unlike the PO link above, this one is
   // INFERRED: PharmaCenter does not fill Fishbowl's mo.soId or
   // moitem.soItemId (13 populated rows in 4,651, none since 2020), so the
@@ -571,6 +532,26 @@ export default async function SalesOrderDetailPage({
               mono
             />
           </div>
+
+          <ReadinessRow
+            so={row.so_number}
+            initial={readiness}
+            labels={
+              {
+                materials_ca: t("readyMaterialsCa"),
+                materials_pc: t("readyMaterialsPc"),
+                financial: t("readyFinancial"),
+                quality: t("readyQuality"),
+                warehouse: t("readyWarehouse"),
+              } as Record<ReadinessItem, string>
+            }
+            hint={{
+              never: t("readyNever"),
+              by: t("readyBy"),
+              saving: t("readySaving"),
+              failed: t("readyFailed"),
+            }}
+          />
 
           {row.note ? (
             <div
@@ -1012,158 +993,16 @@ export default async function SalesOrderDetailPage({
             </>
           ) : null}
 
-          {/* Meeting timeline --------------------------------------- */}
-          <h2 style={{ ...sectionTitle(), marginTop: 26 }}>
-            {t("meetingHistoryTitle")}
-          </h2>
-          {(noteRows ?? []).length === 0 ? (
-            <div style={emptyStyle()}>
-              {t("noMeetingsForSo")}
-            </div>
-          ) : (
-            <div style={{ display: "grid", gap: 10 }}>
-              {(noteRows ?? []).map((n) => {
-                const session = (n.meeting_sessions ?? null) as
-                  | {
-                      session_date?: string | null;
-                      source?: string | null;
-                    }
-                  | null;
-                const actionItems = (n.action_items ?? []) as Array<{
-                  text?: string;
-                  owner?: string;
-                  due_date?: string;
-                  done?: boolean;
-                }>;
-                return (
-                  <div
-                    key={n.id as string}
-                    style={{
-                      padding: "12px 14px",
-                      background: "var(--paper, #fffdf8)",
-                      border: "1px solid var(--stone, #e3dcc9)",
-                      borderRadius: 8,
-                    }}
-                  >
-                    <div
-                      style={{
-                        display: "flex",
-                        alignItems: "baseline",
-                        justifyContent: "space-between",
-                        gap: 10,
-                        marginBottom: 6,
-                      }}
-                    >
-                      <strong
-                        style={{
-                          fontSize: 13,
-                          color: "var(--teal-900, #0f4a56)",
-                        }}
-                      >
-                        {formatDate(session?.session_date ?? null)}
-                      </strong>
-                      {n.status_flag ? (
-                        <span
-                          style={{
-                            fontSize: 10.5,
-                            fontWeight: 700,
-                            letterSpacing: "0.12em",
-                            textTransform: "uppercase",
-                            color: "var(--teal-700, #1d6c7b)",
-                          }}
-                        >
-                          {n.status_flag as string}
-                        </span>
-                      ) : null}
-                    </div>
-                    {n.note_md ? (
-                      <div
-                        style={{
-                          fontSize: 13,
-                          lineHeight: 1.55,
-                          color: "var(--ink-1, #1f2a2d)",
-                          whiteSpace: "pre-wrap",
-                        }}
-                      >
-                        {n.note_md as string}
-                      </div>
-                    ) : null}
-                    {(() => {
-                      const warnings: string[] = [];
-                      if (n.customer_mismatch) {
-                        warnings.push(
-                          n.customer_hint
-                            ? t("warnCustomerHint", { hint: n.customer_hint })
-                            : t("warnCustomerNoHint", {
-                                customer:
-                                  ((n.fishbowl_snapshot as Record<
-                                    string,
-                                    unknown
-                                  > | null)?.customer_name as
-                                    | string
-                                    | undefined) ?? "—",
-                              }),
-                        );
-                      }
-                      if (n.product_mismatch && n.product_hint) {
-                        const [said, has] = String(n.product_hint).split("|");
-                        warnings.push(
-                          t("warnProduct", {
-                            said: said ?? "",
-                            has:
-                              has && has.length > 0
-                                ? has
-                                : t("noMatchingProduct"),
-                          }),
-                        );
-                      }
-                      if (warnings.length === 0) return null;
-                      return (
-                        <div
-                          style={{
-                            marginTop: 8,
-                            padding: "8px 10px",
-                            background: "#fbf1e8",
-                            border: "1px solid #e7c19a",
-                            borderRadius: 6,
-                            fontSize: 12,
-                            color: "#7a4b1a",
-                            display: "grid",
-                            gap: 4,
-                          }}
-                        >
-                          {warnings.map((w, i) => (
-                            <div key={i}>{w}</div>
-                          ))}
-                        </div>
-                      );
-                    })()}
-                    {actionItems.length > 0 ? (
-                      <ul
-                        style={{
-                          margin: "8px 0 0",
-                          paddingLeft: 18,
-                          fontSize: 12.5,
-                          color: "var(--ink-2, #415056)",
-                        }}
-                      >
-                        {actionItems.map((ai, idx) => (
-                          <li key={idx}>
-                            {ai.text}
-                            {ai.owner ? ` — ${ai.owner}` : ""}
-                            {ai.due_date
-                              ? ` (${t("dueLabel")} ${formatDate(ai.due_date)})`
-                              : ""}
-                            {ai.done ? " ✓" : ""}
-                          </li>
-                        ))}
-                      </ul>
-                    ) : null}
-                  </div>
-                );
-              })}
-            </div>
-          )}
+          {/* The meeting timeline used to render here: every Plaud note
+              that mentioned this SO, newest first. Removed 2026-11-29.
+              The weekly review stopped being recorded in November and
+              updates are typed into the assistant instead, so the newest
+              entry any order could show was mid-October -- a section whose
+              content only ages. What it said is not lost: meeting_so_notes
+              is untouched and the sessions are still readable under
+              /meetings/sales-orders. Corrections, above, is where this
+              order gets its narrative now. */}
+
           {soNav}
         </div>
       </main>

@@ -87,6 +87,34 @@ export async function loadFulfilled(supabase: SupabaseClient): Promise<Fulfilled
   return out;
 }
 
+/**
+ * The day each customer's earliest sales order was ISSUED (placed), across
+ * every order the mirror holds -- open, in progress or fulfilled; estimates
+ * excluded. Keyed like FulfilledOrder.customerKey. Limited to what the mirror
+ * keeps: fulfilled orders completed since ~2025-10-31 plus everything open.
+ */
+export async function loadFirstOrdered(supabase: SupabaseClient): Promise<Map<string, string> | null> {
+  const out = new Map<string, string>();
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await supabase
+      .from("fishbowl_sales_orders")
+      .select("customer_name, date_issued")
+      .in("status_id", [20, 25, FULFILLED])
+      .not("date_issued", "is", null)
+      .order("so_number")
+      .range(from, from + PAGE - 1);
+    if (error) return null;
+    for (const r of (data ?? []) as { customer_name: string | null; date_issued: string }[]) {
+      const key = customerKey(r.customer_name);
+      const day = plantDay(r.date_issued);
+      const cur = out.get(key);
+      if (!cur || day < cur) out.set(key, day);
+    }
+    if (!data || data.length < PAGE) break;
+  }
+  return out;
+}
+
 export function firstDay(rows: FulfilledOrder[]): string | null {
   return rows.length ? rows[0].day : null;
 }
@@ -177,6 +205,7 @@ export type NewCustomer = {
   key: string;
   name: string;
   firstDay: string;        // first fulfilled order in the period
+  firstOrdered: string | null; // earliest SO issued (placed), any status but estimate
   orders: number;
   revenue: number;
   gross: number;           // over orders with a known cost
@@ -208,7 +237,7 @@ export function newCustomers(
   from: string,
   to: string,
   lookbackMonths: number,
-  opts: { includeHouse: boolean },
+  opts: { includeHouse: boolean; firstOrdered?: Map<string, string> | null },
 ): NewCustomers {
   const days = new Map<string, string[]>(); // customer -> sorted fulfilled days
   for (const r of rows) {
@@ -241,7 +270,7 @@ export function newCustomers(
       revenue += o.revenue;
       if (o.cost !== null) { gross += o.revenue - o.cost; costKnownRevenue += o.revenue; costKnown += 1; }
     }
-    out.push({ key, name: orders[0].customer, firstDay: first, orders: orders.length, revenue, gross, costKnownRevenue, costKnown });
+    out.push({ key, name: orders[0].customer, firstDay: first, firstOrdered: opts.firstOrdered?.get(key) ?? null, orders: orders.length, revenue, gross, costKnownRevenue, costKnown });
   }
   out.sort((a, b) => b.revenue - a.revenue);
 
