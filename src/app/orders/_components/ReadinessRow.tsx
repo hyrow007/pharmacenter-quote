@@ -185,7 +185,7 @@ export default function ReadinessRow({
             disabled={busy === item}
             style={{
               display: "grid",
-              gridTemplateColumns: "26px 150px 1fr auto",
+              gridTemplateColumns: "26px 190px 1fr auto",
               alignItems: "baseline",
               gap: 10,
               width: "100%",
