@@ -24,7 +24,7 @@ type Msg = {
 
 type Action = {
   id: string;
-  kind: "correction" | "retract_correction" | "meeting_note_edit" | "key_points" | "monday_post";
+  kind: "correction" | "retract_correction" | "meeting_note_edit" | "key_points" | "monday_post" | "readiness";
   status: "applied" | "pending" | "sent" | "cancelled" | "undone" | "failed";
   summary: string | null;
   created_by?: string;
@@ -341,6 +341,7 @@ export default function SoChat({
     meeting_note_edit: t("soActionNote"),
     key_points: t("soActionKeyPoints"),
     monday_post: t("soActionMonday"),
+    readiness: t("soActionReadiness"),
   };
   const statusLabel: Partial<Record<Action["status"], string>> = {
     undone: t("soStatusUndone"),

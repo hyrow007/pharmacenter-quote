@@ -193,5 +193,35 @@ export async function POST(request: Request, { params }: Params) {
     return resolve("undone");
   }
 
+  if (a.kind === "readiness") {
+    // `before` null means the mark did not exist before the assistant set it,
+    // so undo removes it rather than restoring a row. Unmarked is a real
+    // state, and putting back "ok" because that is the only value we know how
+    // to write would invent a mark nobody made.
+    const item = String(a.payload.item ?? "");
+    if (!item) return fail("nothing to restore", 500);
+    const b = a.before;
+    const { error: e } = b
+      ? await g.admin.from("so_readiness").upsert(
+          {
+            so_number: so,
+            item,
+            state: b.state,
+            note: b.note ?? null,
+            set_by: b.set_by ?? g.email,
+            set_by_name: b.set_by_name ?? null,
+            set_at: b.set_at ?? new Date().toISOString(),
+          },
+          { onConflict: "so_number,item" },
+        )
+      : await g.admin
+          .from("so_readiness")
+          .delete()
+          .eq("so_number", so)
+          .eq("item", item);
+    if (e) return fail(e.message, 500);
+    return resolve("undone");
+  }
+
   return fail("unsupported action", 400);
 }

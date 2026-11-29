@@ -46,6 +46,10 @@ export type SoContext = {
   }>;
   key_points: Row | null;
   corrections: Row[];
+  // The five marks the Tuesday meeting sets by hand. An item with no row is
+  // unmarked, which the assistant must read as "nobody has looked", not as
+  // "fine" -- see so_readiness.
+  readiness: Row[];
   customer_other_open_sos: Row[];
   fishbowl_synced_at: string | null;
 };
@@ -90,7 +94,7 @@ export async function loadSoContext(
 ): Promise<SoContext> {
   const so = soNumber.trim();
 
-  const [soRes, poRes, mondayRes, notesRes, synRes, corrRes] =
+  const [soRes, poRes, mondayRes, notesRes, synRes, corrRes, readyRes] =
     await Promise.all([
       supabase.from("fishbowl_sales_orders").select(SO_COLS).eq("so_number", so).maybeSingle(),
       supabase
@@ -124,6 +128,10 @@ export async function loadSoContext(
         .eq("so_number", so)
         .order("created_at", { ascending: false })
         .limit(50),
+      supabase
+        .from("so_readiness")
+        .select("item, state, note, set_by_name, set_by, set_at")
+        .eq("so_number", so),
     ]);
 
   const fb = (soRes.data ?? null) as unknown as Row | null;
@@ -186,6 +194,7 @@ export async function loadSoContext(
     meeting_notes: notes,
     key_points: (synRes.data ?? null) as unknown as Row | null,
     corrections: (corrRes.data ?? []) as unknown as Row[],
+    readiness: (readyRes.data ?? []) as unknown as Row[],
     customer_other_open_sos: others,
     fishbowl_synced_at: typeof fb?.synced_at === "string" ? fb.synced_at : null,
   };

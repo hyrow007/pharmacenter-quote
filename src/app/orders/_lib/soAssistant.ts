@@ -19,7 +19,7 @@ export const DEFAULT_EFFORT = "medium";
 
 export type ActionEvent = {
   id: string;
-  kind: "correction" | "retract_correction" | "meeting_note_edit" | "key_points" | "monday_post";
+  kind: "correction" | "retract_correction" | "meeting_note_edit" | "key_points" | "monday_post" | "readiness";
   status: "applied" | "pending" | "sent" | "cancelled" | "undone" | "failed";
   summary: string;
 };
@@ -92,6 +92,28 @@ export const TOOLS: ToolDef[] = [
         },
       },
       required: ["topic", "text", "text_es"],
+    },
+  },
+  {
+    name: "set_readiness",
+    description:
+      "Set one of the five readiness marks on THIS sales order: customer-supplied materials, PharmaCenter-supplied materials, financial, quality, warehouse. These are the marks the Tuesday meeting sets by hand and they drive the ✓/✗ row at the top of the SO page. Set one ONLY when the user states the situation -- never from your own reading of the notes. 'ok' means that side is clear, 'blocked' means it is holding the order up, 'unset' puts it back to unmarked. Always pass a short note saying WHY, because a bare ✗ tells the next person nothing; if the reason is worth keeping as a standing fact about the order, add a correction as well.",
+    input_schema: {
+      type: "object",
+      properties: {
+        item: {
+          type: "string",
+          enum: ["materials_ca", "materials_pc", "financial", "quality", "warehouse"],
+          description:
+            "materials_ca = customer-supplied materials; materials_pc = PharmaCenter-supplied materials; financial = deposit or account hold; quality = quality hold; warehouse = received vs still pending.",
+        },
+        state: { type: "string", enum: ["ok", "blocked", "unset"] },
+        note: {
+          type: "string",
+          description: "One short line on why, in the user's own terms. e.g. 'caps arrived 11/28' or 'waiting on customer deposit'.",
+        },
+      },
+      required: ["item", "state"],
     },
   },
   {
@@ -175,6 +197,7 @@ export const TOOL_LABELS: Record<string, { en: string; es: string }> = {
   retract_correction: { en: "Retracting correction", es: "Retirando corrección" },
   edit_meeting_note: { en: "Editing meeting note", es: "Editando nota de reunión" },
   update_key_points: { en: "Updating key points", es: "Actualizando puntos clave" },
+  set_readiness: { en: "Setting readiness mark", es: "Fijando marca de preparación" },
   draft_monday_update: { en: "Drafting Monday update", es: "Redactando actualización de Monday" },
 };
 
@@ -224,9 +247,11 @@ THE SOURCES (all in the context below) AND HOW MUCH TO TRUST THEM
 4. monday -- the team's day-to-day conversation on the order, newest first. Entries with kind "reply" answer an earlier update (parent_id). The newest messages are usually the truth about ETAs and blockers.
 5. meeting_notes -- AI summaries of the weekly sales-order meeting recorded with Plaud. Useful, but transcription garbles names: Fishbowl names are authoritative for customers, vendors and products. Staff: ${staff}. "Olivia" is not a person on staff -- any "Olivia said/will" in a transcript is a mistranscription; never attribute an action to her.
 6. key_points -- an earlier AI summary of all of the above. Can be stale; never cite it as evidence over the sources.
+7. readiness -- the five marks people set by hand in the meeting, each with who set it and when. An item missing from the list is UNMARKED: nobody has looked at it, which is not the same as fine. A mark set weeks ago may also be out of date; say when it was set if you rely on it.
 
 CHANGING THINGS -- only when the user states a fact, asks you to fix/add/update something, or confirms a change you offered
 - add_correction: the user tells you something that is new or contradicts a source ("ETA is 10/01, not 9/19", "customer approved the label"). Applies instantly with an Undo button. Write it so a teammate reading the card cold understands it; include the date and who said it when known.
+- set_readiness: the five ✓/✗ marks at the top of the SO page -- customer materials, PharmaCenter materials, financial, quality, warehouse. Set one when the user says where that side stands ("caps came in", "quality released it", "still waiting on the deposit"). Always include a short note saying why. These are set by people in the Tuesday meeting: set one ONLY from what the user states, never from your own reading of the notes, and never set the rest of the five to ok just because one is. An unmarked item means nobody has looked -- leave it unmarked rather than guessing it is fine. When the reason is a durable fact about the order, record a correction too; the mark says the state, the correction says the story.
 - edit_meeting_note: fix a garbled or wrong meeting note. Send the whole corrected note in both languages.
 - update_key_points: the key points are what people read on the Orders card. After ANY fix in a turn -- a correction OR a meeting-note edit -- re-read key_points in the context: if the headline or any point repeats the wrong claim, relies on it, or is now out of date, rewrite them in the SAME turn without being asked. Fixing the source while the card still shows the old claim leaves the user looking at the mistake -- that is the failure to avoid.
 - When you edit a meeting note that has customer_mismatch or product_mismatch set and your fix resolves it, pass clear_customer_mismatch / clear_product_mismatch so the warning disappears from the card.
@@ -349,6 +374,69 @@ export async function runTool(name: string, input: unknown, ctx: ToolCtx): Promi
           result: { correction_id: correctionId },
         });
         return ok({ ok: true, correction_id: correctionId, note: "Recorded and visible on the SO card; user can undo." });
+      }
+
+      case "set_readiness": {
+        const ITEMS = ["materials_ca", "materials_pc", "financial", "quality", "warehouse"];
+        const item = typeof a.item === "string" && ITEMS.includes(a.item) ? a.item : null;
+        if (!item) return fail("item must be one of " + ITEMS.join(", "));
+        const state = a.state === "ok" || a.state === "blocked" || a.state === "unset" ? a.state : null;
+        if (!state) return fail("state must be ok, blocked or unset");
+        const note = str(a.note, 300);
+
+        // Capture what was there so the action card can undo it. Absence is a
+        // real state here -- no row means nobody has marked this item -- so
+        // `before: null` is the instruction to delete on undo, not a missing
+        // record.
+        const { data: beforeRows } = await ctx.admin
+          .from("so_readiness")
+          .select("item, state, note, set_by, set_by_name, set_at")
+          .eq("so_number", ctx.so)
+          .eq("item", item)
+          .limit(1);
+        const before = (beforeRows ?? [])[0] ?? null;
+
+        if (state === "unset") {
+          const { error } = await ctx.admin
+            .from("so_readiness")
+            .delete()
+            .eq("so_number", ctx.so)
+            .eq("item", item);
+          if (error) return fail(error.message);
+        } else {
+          const { error } = await ctx.admin.from("so_readiness").upsert(
+            {
+              so_number: ctx.so,
+              item,
+              state,
+              note,
+              set_by: ctx.userEmail,
+              set_by_name: ctx.userName,
+              set_at: new Date().toISOString(),
+            },
+            { onConflict: "so_number,item" },
+          );
+          if (error) return fail(error.message);
+        }
+
+        const label = item.replace("materials_ca", "customer materials").replace("materials_pc", "PharmaCenter materials");
+        const summary =
+          state === "unset"
+            ? `${label}: unmarked`
+            : `${label}: ${state === "ok" ? "OK" : "blocked"}${note ? ` -- ${note}` : ""}`;
+        await logAction(ctx, {
+          kind: "readiness",
+          status: "applied",
+          summary,
+          payload: { item, state, note },
+          before,
+        });
+        return ok({
+          ok: true,
+          item,
+          state,
+          note: "Set on the SO page; the user can undo it from the action card.",
+        });
       }
 
       case "retract_correction": {
