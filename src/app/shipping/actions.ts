@@ -177,8 +177,24 @@ export async function submitShipment(raw: unknown, confirmSecond = false): Promi
   // Abroad, FedEx's address validation covers only some countries, so an
   // unresolved international address is recorded as unverified, not refused.
   const intl = isInternational(draft);
-  if (!v.resolved && LIVE && !intl) return { ok: false, error: "address_not_resolved", detail: v.notes.join(", ") };
-  const addressCheck = v.resolved ? "resolved" : LIVE ? "unverified_abroad" : "sandbox_unverified";
+  //
+  // A person can still ship to an address FedEx won't fully verify (a company
+  // HQ that comes back MIXED, a suite FedEx doesn't list -- 2026-11-29, The
+  // Vitamin Shoppe HQ in Secaucus): they say so in the chat and the draft
+  // carries acceptUnverified. FedEx's own create-shipment call is then the
+  // judge; if FedEx refuses, its real error is shown.
+  const accepted = draft.recipient.acceptUnverified === true;
+  if (!v.resolved && LIVE && !intl && !accepted) {
+    const why = [v.classification ? `FedEx: ${v.classification}` : null, ...v.notes].filter(Boolean).join(", ");
+    return { ok: false, error: "address_not_resolved", detail: why || undefined };
+  }
+  const addressCheck = v.resolved
+    ? "resolved"
+    : !LIVE
+      ? "sandbox_unverified"
+      : intl
+        ? "unverified_abroad"
+        : `accepted_unverified_by:${g.email}`;
   draft.recipient.validated = v.resolved;
   if (draft.recipient.residential == null) draft.recipient.residential = v.residential;
 

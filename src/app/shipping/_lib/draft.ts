@@ -46,6 +46,9 @@ export type DraftRecipient = {
   countryCode: string;
   residential: boolean | null;
   validated: boolean;
+  /** FedEx could not fully verify the address and the person chose to ship
+   *  to it as entered (FedEx itself ships to unverified addresses). */
+  acceptUnverified: boolean;
 };
 
 export type DraftPackage = {
@@ -144,6 +147,7 @@ export function checkDraft(raw: unknown): { draft: Draft; problems: string[] } {
     countryCode: country,
     residential: typeof rc.residential === "boolean" ? rc.residential : null,
     validated: bool(rc.validated),
+    acceptUnverified: bool(rc.acceptUnverified),
   };
   if (!recipient.company && !recipient.contactName) problems.push("recipient_name");
   // Many address-book entries are company-only (the fedex.com import). FedEx
@@ -155,7 +159,7 @@ export function checkDraft(raw: unknown): { draft: Draft; problems: string[] } {
   if (!recipient.city) problems.push("city");
   if (!/^[A-Z]{2}$/.test(country)) problems.push("country");
   if ((country === "US" || country === "PR") && (!recipient.stateProvince || !recipient.postalCode)) problems.push("state_zip");
-  if (!recipient.validated) problems.push("address_not_validated");
+  if (!recipient.validated && !recipient.acceptUnverified) problems.push("address_not_validated");
 
   const purpose = PURPOSES.includes(r.purpose as Purpose) ? (r.purpose as Purpose) : null;
   if (!purpose) problems.push("purpose");

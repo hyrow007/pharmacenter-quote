@@ -131,6 +131,11 @@ export const TOOLS: ToolDef[] = [
             ...addressProps,
             residential: { type: "boolean" },
             validated: { type: "boolean", description: "True only if validate_address resolved THIS exact address (or it came from the address book already validated)." },
+            acceptUnverified: {
+              type: "boolean",
+              description:
+                "True only after the person explicitly said to ship to this address even though FedEx could not fully verify it (not resolved, MIXED, suite not found). Never set it on your own.",
+            },
           },
         },
         purpose: { type: "string", enum: [...PURPOSES] },
@@ -216,6 +221,7 @@ How shipping works here:
 - Contents: ask what is in the box with offer_replies. If recent_shipments shows what usually goes to this recipient, put that first. Otherwise offer: "Softgel samples", "Capsule or tablet samples", "Gummy samples", "Powder samples", "Packaging or components", "Documents" (in the person's language). The person can type anything else. Use their words as the contents.
 - Weight: never assume it, not even a preset's saved weight. Ask with offer_replies: "Under 1 lb", "1–2 lb", "2–3 lb", "Over 3 lb (I'll type it)" (in the person's language). Use the TOP of the chosen range as the package weight (1, 2 or 3 lb): FedEx bills whole pounds rounded up, so this costs the same and avoids a weight adjustment later. Over 3 lb: ask for the number.
 - Validate every new or changed address with validate_address before quoting. If FedEx suggests a correction, show it and use it once the person agrees. Pass validated=true in set_draft only for an address that resolved.
+- If FedEx can't fully verify a US address (not resolved, MIXED business/residential, a suite it doesn't know), say so in one line and ask with offer_replies: "Ship to it as entered" / "Fix the address". On "Ship to it as entered", set recipient.acceptUnverified=true in set_draft (keep validated=false) and carry on; the person takes responsibility for the address. For a MIXED address at a company, set residential=false.
 - Quote with get_rates, then recommend one service in a sentence (the cheapest that arrives in time) and let the person choose. Labels PharmaCenter pays for over $${APPROVAL_THRESHOLD_USD} go to an admin for approval; mention it when a rate is over that.
 International (anywhere outside the US, Puerto Rico and the US territories) needs customs details. Collect them in the same conversation and put them in set_draft's "customs":
 - What is in the box, as lines from this house list (item key = what it covers):

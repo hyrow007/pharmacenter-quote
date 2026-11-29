@@ -208,7 +208,7 @@ export default function ShipDesk({ lang }: { lang: Lang }) {
               </div>
               {r?.phone ? <div className={s.muted}>{r.phone}</div> : null}
               <div className={r?.validated ? s.ok : s.muted}>
-                {r?.validated ? t("validated") : t("notValidated")}
+                {r?.validated ? t("validated") : r?.acceptUnverified ? t("acceptedUnverified") : t("notValidated")}
                 {r?.residential == null ? "" : ` · ${r.residential ? t("residential") : t("business")}`}
               </div>
             </dd>
@@ -348,7 +348,7 @@ export default function ShipDesk({ lang }: { lang: Lang }) {
               {result.error === "incomplete"
                 ? `${t("err_problems")} ${(result.problems ?? []).map((p) => t(`m_${p}` as SKey)).join(", ")}`
                 : KNOWN_ERRORS.has(result.error)
-                  ? t(`err_${result.error}` as SKey)
+                  ? `${t(`err_${result.error}` as SKey)}${result.detail ? ` (${result.detail})` : ""}`
                   : t("err_generic", { e: `${result.error}${result.detail ? ` — ${result.detail}` : ""}` })}
             </p>
           )
