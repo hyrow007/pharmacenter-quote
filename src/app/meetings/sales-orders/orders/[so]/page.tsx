@@ -154,7 +154,7 @@ export default async function SalesOrderDetailPage({
   // in ReadinessRow for why that is a real state and not a default.
   const { data: readinessRaw } = await supabase
     .from("so_readiness")
-    .select("item, state, set_by, set_by_name, set_at")
+    .select("item, state, note, set_by, set_by_name, set_at")
     .eq("so_number", row.so_number);
   const readiness = (readinessRaw ?? []) as unknown as ReadinessMark[];
 

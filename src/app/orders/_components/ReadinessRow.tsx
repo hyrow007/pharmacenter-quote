@@ -27,6 +27,7 @@ export type ReadinessItem =
 export type ReadinessMark = {
   item: ReadinessItem;
   state: "ok" | "blocked";
+  note: string | null;
   set_by_name: string | null;
   set_by: string;
   set_at: string;
@@ -83,6 +84,7 @@ export default function ReadinessRow({
           : {
               item,
               state: want,
+              note: before?.note ?? null,
               set_by: "",
               set_by_name: null,
               set_at: new Date().toISOString(),
@@ -111,6 +113,7 @@ export default function ReadinessRow({
           [item]: {
             item,
             state: want,
+            note: before?.note ?? null,
             set_by: j.by ?? "",
             set_by_name: j.by ?? null,
             set_at: j.set_at as string,
@@ -128,10 +131,13 @@ export default function ReadinessRow({
   return (
     <div
       style={{
-        display: "flex",
-        flexWrap: "wrap",
-        gap: 8,
+        display: "grid",
+        gap: 4,
         marginBottom: 18,
+        border: "1px solid var(--stone, #e3dcc9)",
+        borderRadius: 10,
+        padding: "8px 10px",
+        background: "var(--paper, #fffdf8)",
       }}
     >
       {ORDER.map((item) => {
@@ -141,26 +147,35 @@ export default function ReadinessRow({
           ? (Date.now() - new Date(mark.set_at).getTime()) / 86400000
           : null;
         const faded = ageDays != null && ageDays > FADE_AFTER_DAYS;
-        const title =
-          failed === item
-            ? hint.failed
-            : mark
-              ? `${hint.by} ${mark.set_by_name ?? mark.set_by} · ${new Date(
-                  mark.set_at,
-                ).toLocaleDateString()}`
-              : hint.never;
 
-        const bg =
-          state === "ok" ? "#e7f0d8" : state === "blocked" ? "#fae3de" : "var(--cream-soft, #fbf6ec)";
-        const border =
+        const glyph = state === "ok" ? "✓" : state === "blocked" ? "✗" : "–";
+        const glyphColor =
+          state === "ok"
+            ? "#3f6b1f"
+            : state === "blocked"
+              ? "#a33a28"
+              : "var(--ink-3, #8a9498)";
+        const glyphBg =
+          state === "ok"
+            ? "#e7f0d8"
+            : state === "blocked"
+              ? "#fae3de"
+              : "var(--cream-soft, #fbf6ec)";
+        const glyphBorder =
           state === "ok"
             ? "#9dba77"
             : state === "blocked"
               ? "#d3988f"
               : "var(--stone, #e3dcc9)";
-        const glyph = state === "ok" ? "✓" : state === "blocked" ? "✗" : "–";
-        const glyphColor =
-          state === "ok" ? "#3f6b1f" : state === "blocked" ? "#a33a28" : "var(--ink-3, #8a9498)";
+
+        // The reason is the point of the row. A bare ✗ says an order is
+        // stuck without saying on what, which is exactly the question the
+        // meeting is trying to answer -- so the note sits beside the mark
+        // rather than hidden in a tooltip.
+        const reason =
+          failed === item
+            ? hint.failed
+            : (mark?.note ?? (mark ? "" : hint.never));
 
         return (
           <button
@@ -168,23 +183,38 @@ export default function ReadinessRow({
             type="button"
             onClick={() => cycle(item)}
             disabled={busy === item}
-            title={title}
             style={{
-              display: "inline-flex",
-              alignItems: "center",
-              gap: 8,
-              padding: "6px 12px",
-              borderRadius: 999,
-              background: bg,
-              border: `1px solid ${border}`,
+              display: "grid",
+              gridTemplateColumns: "26px 150px 1fr auto",
+              alignItems: "baseline",
+              gap: 10,
+              width: "100%",
+              textAlign: "left",
+              padding: "6px 6px",
+              borderRadius: 8,
+              border: "1px solid transparent",
+              background: "transparent",
               cursor: busy === item ? "wait" : "pointer",
-              opacity: faded ? 0.55 : 1,
               font: "inherit",
+              opacity: faded ? 0.6 : 1,
             }}
           >
             <span
               aria-hidden="true"
-              style={{ fontWeight: 800, color: glyphColor, fontSize: 14 }}
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                justifyContent: "center",
+                width: 22,
+                height: 22,
+                borderRadius: 999,
+                background: glyphBg,
+                border: `1px solid ${glyphBorder}`,
+                color: glyphColor,
+                fontWeight: 800,
+                fontSize: 13,
+                alignSelf: "center",
+              }}
             >
               {glyph}
             </span>
@@ -199,14 +229,35 @@ export default function ReadinessRow({
             >
               {labels[item]}
             </span>
+            <span
+              style={{
+                fontSize: 12.5,
+                color:
+                  failed === item
+                    ? "#a33a28"
+                    : mark?.note
+                      ? "var(--ink-2, #415056)"
+                      : "var(--ink-3, #8a9498)",
+              }}
+            >
+              {reason}
+            </span>
+            <span
+              style={{
+                fontSize: 11,
+                color: "var(--ink-3, #8a9498)",
+                whiteSpace: "nowrap",
+              }}
+            >
+              {mark
+                ? `${mark.set_by_name ?? mark.set_by} · ${new Date(
+                    mark.set_at,
+                  ).toLocaleDateString()}`
+                : ""}
+            </span>
           </button>
         );
       })}
-      {failed ? (
-        <span style={{ alignSelf: "center", fontSize: 11, color: "#a33a28" }}>
-          {hint.failed}
-        </span>
-      ) : null}
     </div>
   );
 }
