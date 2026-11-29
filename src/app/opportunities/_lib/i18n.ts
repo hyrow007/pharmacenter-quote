@@ -38,8 +38,8 @@ const en = {
   unclassifiedTitle: "Never classified ({n})",
   noOwnerTitle: "No owner ({n})",
   triageNone: "None.",
-  excludedNote: "Items in the Nope and Closed groups, or classified Nope, are left out of every list above.",
-  outcomesNote: "Nothing on the board records Won or Lost yet — the Closed group has never been used — so this app cannot show conversion. From today it records every change of group, classification, owner and follow-up date, so that history exists once outcomes are marked.",
+  excludedNote: "Items in the Nope and Closed groups, classified Nope, or with an Outcome set are left out of every list above.",
+  outcomesNote: "The board now has an Outcome column. This app records every change of group, classification, owner, follow-up date and outcome from its first read on, so conversion and time-to-close can be measured once enough opportunities have ended.",
 };
 
 type OKey = keyof typeof en;
@@ -79,8 +79,8 @@ const es = {
   unclassifiedTitle: "Sin clasificar ({n})",
   noOwnerTitle: "Sin responsable ({n})",
   triageNone: "Ninguno.",
-  excludedNote: "Los elementos de los grupos Nope y Closed, o clasificados como Nope, no aparecen en ninguna lista de arriba.",
-  outcomesNote: "Todavía nada en el tablero registra Ganado o Perdido — el grupo Closed nunca se ha usado — así que esta app no puede mostrar conversión. Desde hoy registra cada cambio de grupo, clasificación, responsable y fecha de seguimiento, para que ese historial exista cuando se marquen los resultados.",
+  excludedNote: "Los elementos de los grupos Nope y Closed, clasificados como Nope o con un Resultado registrado no aparecen en ninguna lista de arriba.",
+  outcomesNote: "El tablero ahora tiene una columna de Resultado. Esta app registra cada cambio de grupo, clasificación, responsable, fecha de seguimiento y resultado desde su primera lectura, para medir conversión y tiempo de cierre cuando suficientes oportunidades hayan terminado.",
 } satisfies Record<OKey, string>;
 
 export type OT = (key: OKey, vars?: Record<string, string | number>) => string;

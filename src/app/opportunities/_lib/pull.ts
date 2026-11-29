@@ -29,12 +29,13 @@ type Stored = {
   classification: string | null;
   owners: string[] | null;
   next_follow_up: string | null;
+  outcome: string | null;
   removed_at: string | null;
 };
 
 type Change = {
   item_id: number;
-  field: "group" | "classification" | "owners" | "next_follow_up" | "present";
+  field: "group" | "classification" | "owners" | "next_follow_up" | "outcome" | "present";
   from_value: string | null;
   to_value: string | null;
 };
@@ -54,6 +55,7 @@ export function diff(prev: Stored | undefined, cur: BoardItem): Change[] {
     ["classification", prev.classification, cur.classification],
     ["owners", ownersText(prev.owners), ownersText(cur.owners)],
     ["next_follow_up", prev.next_follow_up, cur.next_follow_up],
+    ["outcome", prev.outcome, cur.outcome],
   ];
   for (const [field, a, b] of pairs) {
     if ((a ?? null) !== (b ?? null)) out.push({ item_id: cur.item_id, field, from_value: a, to_value: b });
@@ -70,7 +72,7 @@ function describe(err: unknown): string {
 async function record(db: SupabaseClient, items: BoardItem[], pullId: number | null, now: string): Promise<number> {
   const { data: prevRows, error: readErr } = await db
     .from("opportunity_items")
-    .select("item_id, group_title, classification, owners, next_follow_up, removed_at");
+    .select("item_id, group_title, classification, owners, next_follow_up, outcome, removed_at");
   if (readErr) throw readErr;
   const prev = new Map<number, Stored>();
   for (const r of (prevRows ?? []) as Stored[]) prev.set(Number(r.item_id), r);

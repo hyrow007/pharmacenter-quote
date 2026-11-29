@@ -19,6 +19,10 @@ const COL = {
   company: "text_mm16pfz2",
   lastInteraction: "date_mm16rhy4",
   nextFollowUp: "date_mm93ye0j",
+  // Added by the board's owner 2026-11-29.
+  outcome: "color_mm9jcayc", //       Won / Lost / No response / Not a fit
+  outcomeReason: "text_mm9jxss2",
+  quoteNumbers: "text_mm9jjm01", //  "Q0123, Q0124"
 } as const;
 const COL_IDS = Object.values(COL);
 
@@ -37,6 +41,10 @@ export type BoardItem = {
   last_interaction: string | null; // YYYY-MM-DD
   next_follow_up: string | null; //  YYYY-MM-DD
   quote_numbers: string[];
+  /** Where quote_numbers came from: the Quote Numbers column, or parsed from the name. */
+  quote_source: "column" | "name" | null;
+  outcome: string | null;
+  outcome_reason: string | null;
   update_count: number;
   last_update_at: string | null;
   last_update_by: string | null;
@@ -86,6 +94,18 @@ export function parseQuoteNumbers(name: string): string[] {
   return [...out].sort();
 }
 
+/**
+ * The Quote Numbers column wins when it has anything in it; the item name is
+ * the fallback for items nobody has filled in yet. Same strict pattern for
+ * both, so "q123" or "Q-0123" is ignored rather than guessed at.
+ */
+function quoteNumbers(column: string | null | undefined, name: string): Pick<BoardItem, "quote_numbers" | "quote_source"> {
+  const fromColumn = parseQuoteNumbers(column ?? "");
+  if (fromColumn.length) return { quote_numbers: fromColumn, quote_source: "column" };
+  const fromName = parseQuoteNumbers(name);
+  return { quote_numbers: fromName, quote_source: fromName.length ? "name" : null };
+}
+
 function toItem(r: RawItem): BoardItem {
   const cv: Record<string, string | null> = {};
   for (const c of r.column_values) cv[c.id] = c.text;
@@ -109,7 +129,9 @@ function toItem(r: RawItem): BoardItem {
     contact_date_text: clean(cv[COL.contactDate]),
     last_interaction: isoDate(cv[COL.lastInteraction]),
     next_follow_up: isoDate(cv[COL.nextFollowUp]),
-    quote_numbers: parseQuoteNumbers(r.name),
+    ...quoteNumbers(cv[COL.quoteNumbers], r.name),
+    outcome: clean(cv[COL.outcome]),
+    outcome_reason: clean(cv[COL.outcomeReason]),
     update_count: r.updates.length,
     last_update_at: latest?.created_at ?? null,
     last_update_by: latest?.creator?.name ?? null,

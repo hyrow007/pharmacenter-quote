@@ -193,7 +193,15 @@ export default async function OpportunitiesPage() {
       supabase.from("opportunity_items").select("*").is("removed_at", null),
       supabase.from("opportunity_pulls").select("started_at").eq("ok", true).order("started_at", { ascending: false }).limit(1),
     ]);
-    items = ((stored ?? []) as Row[]).map((r) => ({ ...r, owners: r.owners ?? [], quote_numbers: r.quote_numbers ?? [], latest_update_text: null }));
+    items = ((stored ?? []) as Row[]).map((r) => ({
+      ...r,
+      owners: r.owners ?? [],
+      quote_numbers: r.quote_numbers ?? [],
+      quote_source: r.quote_source ?? null,
+      outcome: r.outcome ?? null,
+      outcome_reason: r.outcome_reason ?? null,
+      latest_update_text: null,
+    }));
     readAt = (lastOk?.[0] as { started_at: string } | undefined)?.started_at ?? null;
     banner = readAt
       ? t("liveFailed", { err: pull.error, when: describeFreshness(readAt, dt, lang).relative })
@@ -216,10 +224,11 @@ export default async function OpportunitiesPage() {
 
   const today = easternDate(new Date().toISOString());
   const weekOut = addDays(today, 7);
-  // Live pipeline: not in the Nope or Closed groups, and not classified Nope
-  // (two items carry that classification outside the Nope group).
+  // Live pipeline: not in the Nope or Closed groups, not classified Nope (two
+  // items carry that classification outside the Nope group), and no Outcome --
+  // an item with an outcome has ended, wherever it sits.
   const live = items.filter(
-    (i) => i.group_id !== NOPE_GROUP && i.group_id !== CLOSED_GROUP && i.classification !== "Nope",
+    (i) => i.group_id !== NOPE_GROUP && i.group_id !== CLOSED_GROUP && i.classification !== "Nope" && !i.outcome,
   );
   const byDue = (a: Row, b: Row) => (a.next_follow_up! < b.next_follow_up! ? -1 : 1);
   const overdue = live.filter((i) => i.next_follow_up && i.next_follow_up < today).sort(byDue);
