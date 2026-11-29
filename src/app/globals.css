@@ -1487,11 +1487,37 @@ html, body {
   margin: 0;
   padding: 0;
   display: grid;
-  /* auto-fit rather than a fixed column count: five tiles land 3+2 on a wide
-     screen, 2+2+1 on a laptop, and stack on a phone, with no breakpoints to
-     keep in sync as tools are added or retired. */
-  grid-template-columns: repeat(auto-fit, minmax(268px, 1fr));
+  /* auto-FILL, not auto-fit. The page is sections now, and the sections hold
+     different numbers of tiles -- 2, 3, 2, 3. auto-fit collapses the empty
+     tracks and stretches what is left, so a two-tile section would render two
+     half-width cards under a three-tile section of normal ones. auto-fill
+     keeps the tracks, so every tile is the same width down the page whatever
+     its section holds. Still no breakpoints to keep in sync. */
+  grid-template-columns: repeat(auto-fill, minmax(268px, 1fr));
   gap: 16px;
+}
+
+/* Sections exist so the dimmed tiles can collect at the bottom instead of
+   stranding a live app behind them. The heading borrows the eyebrow's
+   treatment rather than reusing .eyebrow: that class lives in the SHARED
+   app-chrome.css, and editing that file means editing it byte-for-byte in the
+   packing repo too, for a rule packing has no page to use. */
+.hub-section {
+  margin-bottom: 34px;
+}
+
+.hub-section:last-child {
+  margin-bottom: 0;
+}
+
+.hub-section__title {
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--teal-700);
+  margin: 0 0 12px;
 }
 
 .hub-tile {

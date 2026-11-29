@@ -35,6 +35,10 @@ type Tool = {
   titleKey: DictKey;
   descKey: DictKey;
   icon: React.ReactNode;
+  // Which section the tile sits in. See GROUPS below -- a group with no live
+  // tiles does not render, so a group can be declared before it has anything
+  // in it.
+  group: "sales" | "production" | "fulfillment" | "performance";
   // Built, named and translated, but not ready to be handed to anyone yet.
   // Kept in the array rather than deleted so restoring it is one word, and so
   // the tile, its icon and its two dictionary keys never drift apart while it
@@ -65,6 +69,7 @@ const ICON = {
 const TOOLS: Tool[] = [
   {
     key: "quote",
+    group: "sales",
     href: "https://quote.pharmacenter.app/workflows",
     titleKey: "hubQuoteName",
     descKey: "hubQuoteDesc",
@@ -80,6 +85,7 @@ const TOOLS: Tool[] = [
   },
   {
     key: "lists",
+    group: "fulfillment",
     href: "https://packing.pharmacenter.app/lists",
     titleKey: "hubListsName",
     descKey: "hubListsDesc",
@@ -93,6 +99,7 @@ const TOOLS: Tool[] = [
   },
   {
     key: "formulas",
+    group: "production",
     href: "https://formula.pharmacenter.app/formulas",
     titleKey: "hubFormulasName",
     descKey: "hubFormulasDesc",
@@ -106,6 +113,7 @@ const TOOLS: Tool[] = [
   },
   {
     key: "orders",
+    group: "sales",
     href: "https://orders.pharmacenter.app/",
     titleKey: "hubOrdersName",
     descKey: "hubOrdersDesc",
@@ -120,6 +128,7 @@ const TOOLS: Tool[] = [
   },
   {
     key: "meetings",
+    group: "sales",
     href: "https://meeting.pharmacenter.app/meetings",
     titleKey: "hubMeetingsName",
     descKey: "hubMeetingsDesc",
@@ -135,26 +144,8 @@ const TOOLS: Tool[] = [
     ),
   },
   {
-    key: "yields",
-    // Live 2026-10-13: yield. and yields.pharmacenter.app both serve /yields
-    // (middleware rewrite; Vercel domains, Wix CNAMEs and Supabase redirect
-    // URLs in place for both spellings).
-    href: "https://yield.pharmacenter.app/",
-    titleKey: "hubYieldsName",
-    descKey: "hubYieldsDesc",
-    // Bars of uneven height: a yield is a measurement that varies, not a
-    // number that climbs. A tidy ascending chart would be a small lie.
-    icon: (
-      <svg {...ICON}>
-        <path d="M4 19.5h16" />
-        <path d="M7.5 19.5V14" />
-        <path d="M12 19.5V8.5" />
-        <path d="M16.5 19.5V11.5" />
-      </svg>
-    ),
-  },
-  {
     key: "dielines",
+    group: "production",
     href: "https://dieline.pharmacenter.app/",
     titleKey: "hubDielinesName",
     descKey: "hubDielinesDesc",
@@ -175,7 +166,28 @@ const TOOLS: Tool[] = [
     ),
   },
   {
+    key: "yields",
+    group: "production",
+    // Live 2026-10-13: yield. and yields.pharmacenter.app both serve /yields
+    // (middleware rewrite; Vercel domains, Wix CNAMEs and Supabase redirect
+    // URLs in place for both spellings).
+    href: "https://yield.pharmacenter.app/",
+    titleKey: "hubYieldsName",
+    descKey: "hubYieldsDesc",
+    // Bars of uneven height: a yield is a measurement that varies, not a
+    // number that climbs. A tidy ascending chart would be a small lie.
+    icon: (
+      <svg {...ICON}>
+        <path d="M4 19.5h16" />
+        <path d="M7.5 19.5V14" />
+        <path d="M12 19.5V8.5" />
+        <path d="M16.5 19.5V11.5" />
+      </svg>
+    ),
+  },
+  {
     key: "kpi",
+    group: "performance",
     // Host not provisioned yet. Set alongside dropping comingSoon, the same
     // way Yields and Dielines went live -- see the sequence in
     // working-agreement.md.
@@ -197,6 +209,7 @@ const TOOLS: Tool[] = [
   },
   {
     key: "opportunity",
+    group: "sales",
     // Host wired 2026-11-29 (Vercel, Wix, Supabase allowlist). Dimmed until
     // Master flips it live, the same way KPIs and Pallets wait.
     href: "https://opportunity.pharmacenter.app/",
@@ -213,6 +226,7 @@ const TOOLS: Tool[] = [
   },
   {
     key: "pallet",
+    group: "fulfillment",
     // Host not provisioned yet; set it alongside dropping comingSoon.
     href: "https://pallet.pharmacenter.app/",
     titleKey: "hubPalletName",
@@ -234,6 +248,7 @@ const TOOLS: Tool[] = [
   },
   {
     key: "shipping",
+    group: "fulfillment",
     // Live on real FedEx credentials since 2026-11-13.
     href: "https://ship.pharmacenter.app/",
     titleKey: "hubShippingName",
@@ -255,7 +270,65 @@ const TOOLS: Tool[] = [
   },
 ];
 
+// The sections, in the order the work happens: what we sold, what we make,
+// what goes out the door, how it went. A group with no live tiles renders
+// nothing, which is what lets "performance" sit here holding only KPIs while
+// KPIs is still dimmed -- the question of where it belongs gets answered once,
+// here, instead of being rediscovered on the day it ships.
+//
+// Yields is in production for now. The day KPIs goes live, move it to
+// performance: "what each run packed" and "how the business is doing" are the
+// same question at two zoom levels, and a one-tile section is not worth a
+// heading.
+const GROUPS: { key: Tool["group"]; titleKey: DictKey }[] = [
+  { key: "sales", titleKey: "hubGroupSales" },
+  { key: "production", titleKey: "hubGroupProduction" },
+  { key: "fulfillment", titleKey: "hubGroupFulfillment" },
+  { key: "performance", titleKey: "hubGroupPerformance" },
+];
+
 const VISIBLE_TOOLS = TOOLS.filter((tool) => !tool.hidden);
+
+// Coming-soon tiles leave their group and collect at the bottom. Scattered
+// through the live ones they cost more than they look like they do: Shipping
+// has been live on real FedEx credentials since 13 November and was rendering
+// LAST, behind all three dimmed tiles, which reads as "least important thing
+// here".
+const LIVE_TOOLS = VISIBLE_TOOLS.filter((tool) => !tool.comingSoon);
+const SOON_TOOLS = VISIBLE_TOOLS.filter((tool) => tool.comingSoon);
+
+// One tile, both states. This was duplicated inline before; the two copies
+// had already drifted once in review, which is the usual fate of a block of
+// markup written twice.
+function renderTile(tool: Tool, t: ReturnType<typeof makeT>) {
+  const inner = (
+    <>
+      <span className="hub-tile__icon">{tool.icon}</span>
+      <span className="hub-tile__body">
+        <span className="hub-tile__name">{t(tool.titleKey)}</span>
+        <span className="hub-tile__desc">{t(tool.descKey)}</span>
+      </span>
+      {tool.comingSoon ? (
+        <span className="hub-tile__soon">{t("hubComingSoon")}</span>
+      ) : (
+        <span className="hub-tile__go" aria-hidden="true">
+          {t("hubOpen")} &rarr;
+        </span>
+      )}
+    </>
+  );
+  /* A div, not a disabled link: there is nowhere to go, and a link that goes
+     nowhere is still focusable and still reads as clickable to a screen
+     reader. The live tile is a link whose target is the whole card, rather
+     than a word inside it. */
+  return tool.comingSoon ? (
+    <div className="hub-tile hub-tile--soon">{inner}</div>
+  ) : (
+    <a className="hub-tile" href={tool.href}>
+      {inner}
+    </a>
+  );
+}
 
 export default async function HubPage() {
   const supabase = await createClient();
@@ -284,38 +357,31 @@ export default async function HubPage() {
             </p>
           </div>
 
-          <ul className="hub-grid">
-            {VISIBLE_TOOLS.map((tool) => (
-              <li key={tool.key}>
-                {tool.comingSoon ? (
-                  /* A div, not a disabled link: there is nowhere to go, and a
-                     link that goes nowhere is still focusable and still reads
-                     as clickable to a screen reader. */
-                  <div className="hub-tile hub-tile--soon">
-                    <span className="hub-tile__icon">{tool.icon}</span>
-                    <span className="hub-tile__body">
-                      <span className="hub-tile__name">{t(tool.titleKey)}</span>
-                      <span className="hub-tile__desc">{t(tool.descKey)}</span>
-                    </span>
-                    <span className="hub-tile__soon">{t("hubComingSoon")}</span>
-                  </div>
-                ) : (
-                  /* The whole tile is the link, so the target is the card
-                     rather than a word inside it. */
-                  <a className="hub-tile" href={tool.href}>
-                    <span className="hub-tile__icon">{tool.icon}</span>
-                    <span className="hub-tile__body">
-                      <span className="hub-tile__name">{t(tool.titleKey)}</span>
-                      <span className="hub-tile__desc">{t(tool.descKey)}</span>
-                    </span>
-                    <span className="hub-tile__go" aria-hidden="true">
-                      {t("hubOpen")} &rarr;
-                    </span>
-                  </a>
-                )}
-              </li>
-            ))}
-          </ul>
+          {GROUPS.map((group) => {
+            const tools = LIVE_TOOLS.filter((tool) => tool.group === group.key);
+            if (tools.length === 0) return null;
+            return (
+              <section className="hub-section" key={group.key}>
+                <h2 className="hub-section__title">{t(group.titleKey)}</h2>
+                <ul className="hub-grid">
+                  {tools.map((tool) => (
+                    <li key={tool.key}>{renderTile(tool, t)}</li>
+                  ))}
+                </ul>
+              </section>
+            );
+          })}
+
+          {SOON_TOOLS.length > 0 && (
+            <section className="hub-section">
+              <h2 className="hub-section__title">{t("hubGroupSoon")}</h2>
+              <ul className="hub-grid">
+                {SOON_TOOLS.map((tool) => (
+                  <li key={tool.key}>{renderTile(tool, t)}</li>
+                ))}
+              </ul>
+            </section>
+          )}
         </div>
       </main>
     </div>
