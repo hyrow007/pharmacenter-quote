@@ -3,6 +3,7 @@ import { requireSyncAuth } from "@/lib/sync-auth";
 import { collectMetrics, writeSnapshots } from "@/app/kpi/_lib/run";
 import { serviceClient } from "@/app/kpi/_lib/service";
 import { overheadDaily } from "@/app/admin/overhead/_lib/auto";
+import { pullOpportunities } from "@/app/opportunities/_lib/pull";
 import { askForJson } from "@/lib/sync/anthropic";
 import {
   buildTranslationPrompt,
@@ -330,6 +331,18 @@ async function kpiSnapshots(): Promise<StepResult> {
   return r.ok ? { ok: true, written: r.written } : { ok: false, error: r.error };
 }
 
+// Opportunities: one read of the Monday `Oportunites` board, recording any
+// change in stage, classification, owner or follow-up date. The page pulls on
+// every view too; this guarantees history is written on days nobody opens it.
+// No model call, about a second -- runs before the model steps.
+async function opportunities(): Promise<StepResult> {
+  const r = await pullOpportunities(serviceClient(), "cron");
+  if (!r.ok) return { ok: false, error: r.error };
+  return r.recordError
+    ? { ok: false, items: r.items.length, error: `record: ${r.recordError}` }
+    : { ok: true, items: r.items.length, changes: r.changes };
+}
+
 async function run(request: Request): Promise<NextResponse> {
   const denied = requireSyncAuth(request, "so-synthesis");
   if (denied) return denied;
@@ -349,6 +362,7 @@ async function run(request: Request): Promise<NextResponse> {
     // and auto-apply of changes under 10%. Quick (a few seconds at most); runs
     // before the model calls so the budget can never starve it.
     result.overhead = await overheadDaily().catch((err: unknown) => ({ ok: false, error: describe(err) }));
+    result.opportunities = await opportunities().catch((err: unknown) => ({ ok: false, error: describe(err) }));
     result.translations = await translations(request, controller.signal).catch(
       (err: unknown) => ({ ok: false, error: describe(err) }),
     );
@@ -359,7 +373,7 @@ async function run(request: Request): Promise<NextResponse> {
     clearTimeout(timer);
   }
 
-  const steps = [result.kpi, result.overhead, result.translations, result.synthesis] as StepResult[];
+  const steps = [result.kpi, result.overhead, result.opportunities, result.translations, result.synthesis] as StepResult[];
   const ok = steps.every((s) => s?.ok === true);
 
   console.log(

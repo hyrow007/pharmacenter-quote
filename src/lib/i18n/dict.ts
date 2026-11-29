@@ -30,6 +30,7 @@ const en = {
   navKpiHistory: "History",
   navKpiSales: "Sales",
   navKpiCapacity: "Capacity",
+  navOppFollowUps: "Follow-ups",
 
   // ---- Formulas catalog ----
   catalogTitle: "Gummy Formula Catalog",
@@ -339,6 +340,7 @@ const en = {
   signInLedeOrder: "Every open sales order across Fishbowl, with vendor purchase orders, meeting mentions, Monday chatter, and AI key points at a glance. Sign in with your PharmaCenter Google account to continue.",
   signInLedeKpi: "How the business is doing, section by section — what needs attention first, and the trend behind each number. Sign in with your PharmaCenter Google account to continue.",
   signInLedeShip: "FedEx labels for anything PharmaCenter sends — tell the assistant what is going where and it fills in the label. Sign in with your PharmaCenter Google account to continue.",
+  signInLedeOpportunity: "The sales pipeline from the Monday board — overdue follow-ups first, by owner. Sign in with your PharmaCenter Google account to continue.",
   signInLedeAdmin: "The ecosystem's own index — raw materials, users, the Monday push and the overhead bands, in one place. Sign in with your PharmaCenter Google account to continue.",
   signInLedeDieline: "The house rules for PharmaCenter sachet film, drawn to scale — pick a size, notch and unwind position and see the film and the finished sachet. Sign in with your PharmaCenter Google account to continue.",
   signInLedeYield: "The daily production log — what each line packed, what it was worth, and what it earned per labor hour. Sign in with your PharmaCenter Google account to continue.",
@@ -352,6 +354,7 @@ const en = {
   hubDielinesName: "Dielines",
   hubKpiName: "KPIs",
   hubPalletName: "Pallets",
+  hubOpportunityName: "Opportunities",
   hubShippingName: "Shipping",
   hubMeetingsName: "Meetings",
   hubEyebrow: "PharmaCenter · Tools",
@@ -366,6 +369,7 @@ const en = {
   hubYieldsDesc: "What each run actually packed against what it should have — by line, product and day.",
   hubDielinesDesc: "Dielines for sachet film, bottle labels and other components — the templates customers build their artwork on.",
   hubKpiDesc: "How the business is doing, section by section — production yields, open sales orders, and the trend behind each number.",
+  hubOpportunityDesc: "The sales pipeline from the Monday board — which follow-ups are overdue, whose they are, and how leads move.",
   hubPalletDesc: "Which cases and master boxes to use, and what the finished pallet looks like before anyone stacks it.",
   hubShippingDesc: "FedEx labels for samples, lab submissions, vendor returns and orders — one shared address book, so nobody types an address twice.",
   hubMeetingsDesc: "Weekly sales order review — notes and action items.",
@@ -466,6 +470,7 @@ const es: typeof en = {
   navKpiHistory: "Historial",
   navKpiSales: "Ventas",
   navKpiCapacity: "Capacidad",
+  navOppFollowUps: "Seguimientos",
 
   // ---- Formulas catalog ----
   catalogTitle: "Catálogo de Fórmulas de Gomitas",
@@ -752,6 +757,7 @@ const es: typeof en = {
   signInLedeOrder: "Todos los pedidos abiertos en Fishbowl, con órdenes de compra, menciones en reuniones, actividad de Monday y puntos clave de IA a la vista. Inicie sesión con su cuenta de Google de PharmaCenter para continuar.",
   signInLedeKpi: "Cómo va el negocio, sección por sección — primero lo que requiere atención, y la tendencia detrás de cada número. Inicie sesión con su cuenta de Google de PharmaCenter para continuar.",
   signInLedeShip: "Etiquetas de FedEx para todo lo que envía PharmaCenter — dígale al asistente qué va y a dónde y él llena la etiqueta. Inicie sesión con su cuenta de Google de PharmaCenter para continuar.",
+  signInLedeOpportunity: "El embudo de ventas del tablero de Monday — primero los seguimientos vencidos, por responsable. Inicie sesión con su cuenta de Google de PharmaCenter para continuar.",
   signInLedeAdmin: "El índice del ecosistema — materias primas, usuarios, el envío a Monday y las bandas de gastos generales, en un solo lugar. Inicie sesión con su cuenta de Google de PharmaCenter para continuar.",
   signInLedeDieline: "Las reglas de la casa para la película de sachet de PharmaCenter, dibujadas a escala — elija tamaño, muesca y posición de desenrollado y vea la película y el sachet terminado. Inicie sesión con su cuenta de Google de PharmaCenter para continuar.",
   signInLedeYield: "El registro diario de producción — lo que empacó cada línea, cuánto valió y cuánto generó por hora de trabajo. Inicie sesión con su cuenta de Google de PharmaCenter para continuar.",
@@ -765,6 +771,7 @@ const es: typeof en = {
   hubDielinesName: "Troqueles",
   hubKpiName: "Indicadores",
   hubPalletName: "Paletizado",
+  hubOpportunityName: "Oportunidades",
   hubShippingName: "Envíos",
   hubMeetingsName: "Reuniones",
   hubEyebrow: "PharmaCenter · Herramientas",
@@ -779,6 +786,7 @@ const es: typeof en = {
   hubYieldsDesc: "Lo que cada corrida realmente empacó frente a lo esperado — por línea, producto y día.",
   hubDielinesDesc: "Troqueles para película de sachet, etiquetas de botella y otros componentes — las plantillas sobre las que los clientes arman su arte.",
   hubKpiDesc: "Cómo va el negocio, sección por sección — rendimientos de producción, pedidos abiertos y la tendencia detrás de cada número.",
+  hubOpportunityDesc: "El embudo de ventas del tablero de Monday — qué seguimientos están vencidos, de quién son y cómo avanzan los prospectos.",
   hubPalletDesc: "Qué cajas y cajas máster usar, y cómo queda el pallet armado antes de estibarlo.",
   hubShippingDesc: "Etiquetas de FedEx para muestras, envíos a laboratorio, devoluciones a proveedores y órdenes — una libreta de direcciones compartida, para no escribir una dirección dos veces.",
   hubMeetingsDesc: "Revisión semanal de pedidos — notas y tareas.",

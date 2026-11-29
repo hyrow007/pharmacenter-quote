@@ -72,6 +72,14 @@ function isKpiHost(host: string | null): boolean {
   return host.startsWith("kpi.") || host.startsWith("kpis.");
 }
 
+// opportunity.pharmacenter.app / opportunities.pharmacenter.app is the
+// Opportunities app -- a read-only lens over the Monday `Oportunites` board.
+// Same pattern; fronts /opportunities.
+function isOpportunityHost(host: string | null): boolean {
+  if (!host) return false;
+  return host.startsWith("opportunity.") || host.startsWith("opportunities.");
+}
+
 // admin.pharmacenter.app is the admin panel -- the ecosystem's own index,
 // and the home of the Monday push status and the overhead bands. The panel
 // is an app in its own right, so it gets a host like the others; the things
@@ -143,6 +151,14 @@ function shouldRewriteToKpi(pathname: string): boolean {
   if (pathname.startsWith("/api")) return false;
   if (pathname.startsWith("/auth")) return false;
   if (pathname.startsWith("/kpi")) return false;
+  if (pathname.startsWith("/_next")) return false;
+  return true;
+}
+
+function shouldRewriteToOpportunities(pathname: string): boolean {
+  if (pathname.startsWith("/api")) return false;
+  if (pathname.startsWith("/auth")) return false;
+  if (pathname.startsWith("/opportunities")) return false;
   if (pathname.startsWith("/_next")) return false;
   return true;
 }
@@ -372,6 +388,27 @@ export async function middleware(request: NextRequest) {
       const rewriteUrl = request.nextUrl.clone();
       rewriteUrl.pathname =
         pathname === "/" ? "/kpi" : `/kpi${pathname}`;
+      rewriteUrl.search = search;
+      const rewriteResponse = NextResponse.rewrite(rewriteUrl, { request });
+      authResponse.cookies.getAll().forEach((cookie) => {
+        rewriteResponse.cookies.set(cookie);
+      });
+      return rewriteResponse;
+    }
+  }
+
+  // opportunity host -- same rewrite pattern; fronts /opportunities.
+  if (isOpportunityHost(host)) {
+    const { pathname, search, searchParams } = request.nextUrl;
+    const skipDueToSignInFlag = searchParams.get("showSignIn") === "1";
+    if (
+      shouldRewriteToOpportunities(pathname) &&
+      looksSignedIn(request) &&
+      !skipDueToSignInFlag
+    ) {
+      const rewriteUrl = request.nextUrl.clone();
+      rewriteUrl.pathname =
+        pathname === "/" ? "/opportunities" : `/opportunities${pathname}`;
       rewriteUrl.search = search;
       const rewriteResponse = NextResponse.rewrite(rewriteUrl, { request });
       authResponse.cookies.getAll().forEach((cookie) => {

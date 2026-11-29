@@ -196,6 +196,22 @@ const TOOLS: Tool[] = [
     ),
   },
   {
+    key: "opportunity",
+    // Host wired 2026-11-29 (Vercel, Wix, Supabase allowlist). Dimmed until
+    // Master flips it live, the same way KPIs and Pallets wait.
+    href: "https://opportunity.pharmacenter.app/",
+    titleKey: "hubOpportunityName",
+    descKey: "hubOpportunityDesc",
+    comingSoon: true,
+    // A flag on a pole: a lead someone has planted and has to come back to.
+    icon: (
+      <svg {...ICON}>
+        <path d="M6 21V4" />
+        <path d="M6 4.5h11l-2.5 3.5L17 11.5H6" />
+      </svg>
+    ),
+  },
+  {
     key: "pallet",
     // Host not provisioned yet; set it alongside dropping comingSoon.
     href: "https://pallet.pharmacenter.app/",
