@@ -50,6 +50,7 @@ const KNOWN_ENTITIES = new Set([
   "purchase_orders",
   "vendors",
   "labor_rates",
+  "so_history", // KPI 2026-11-30: full SO history, every status (claude/so-history.md)
 ]);
 
 export async function POST(request: Request) {

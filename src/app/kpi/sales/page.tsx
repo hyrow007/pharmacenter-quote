@@ -1,5 +1,5 @@
 import AppHeader from "../../_components/AppHeader";
-import { addMonths, firstDay, loadFirstOrdered, loadFulfilled, monthEnd, newCustomers, salesByCustomer } from "@/app/orders/_lib/revenue";
+import { addMonths, firstDay, loadFirstOrdered, loadFulfilled, loadHistory, monthEnd, newCustomers, salesByCustomer } from "@/app/orders/_lib/revenue";
 import LineChart, { PALETTE } from "../_components/LineChart";
 import { fmtDay, fmtMonth, fmtPct, fmtUsd, fmtUsdCompact, kpiPage, one } from "../_lib/pageCtx";
 import { plantToday } from "../_lib/run";
@@ -31,11 +31,15 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
   const from = `${fromM}-01`;
   const to = toM === thisMonth ? today : monthEnd(toM);
 
-  const [rows, firstOrdered] = await Promise.all([loadFulfilled(supabase), loadFirstOrdered(supabase)]);
+  const history = await loadHistory(supabase);
+  const [rows, firstOrdered] = await Promise.all([
+    loadFulfilled(supabase, history),
+    history ? Promise.resolve(null) : loadFirstOrdered(supabase), // fallback until the history arrives
+  ]);
   const first = rows ? firstDay(rows) : null;
   const last = rows && rows.length ? rows[rows.length - 1].day : null;
   const sales = rows ? salesByCustomer(rows, from, to, { includeHouse }) : null;
-  const nc = rows ? newCustomers(rows, from, to, lookback, { includeHouse, firstOrdered }) : null;
+  const nc = rows ? newCustomers(rows, from, to, lookback, { includeHouse, firstOrdered, history }) : null;
 
   // Chart: top N customers + everyone else, one line per month.
   const months = sales?.months ?? [];

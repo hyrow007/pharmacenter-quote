@@ -10,7 +10,7 @@
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Metric, MetricSource } from "@/app/kpi/_lib/contract";
-import { addMonths, loadFulfilled, newCustomers, plantDay, salesByCustomer } from "./revenue";
+import { addMonths, loadFulfilled, loadHistory, newCustomers, plantDay, salesByCustomer } from "./revenue";
 
 const ESTIMATE = 10;
 const COMMITTED = [20, 25]; // Issued, In Progress
@@ -101,12 +101,13 @@ export const ordersMetrics: MetricSource = async (supabase) => {
 
   // Fulfilled revenue and new customers -- same rules as the KPI Sales page
   // (./revenue.ts). FGBG stock builds excluded.
-  const fulfilled = await loadFulfilled(supabase);
+  const history = await loadHistory(supabase);
+  const fulfilled = await loadFulfilled(supabase, history);
   const today = plantDay(new Date().toISOString());
   const from30 = addDays(today, -29);
   const sales = fulfilled ? salesByCustomer(fulfilled, from30, today, { includeHouse: false }) : null;
   const from90 = addMonths(today, -3);
-  const nc = fulfilled ? newCustomers(fulfilled, from90, today, 18, { includeHouse: false }) : null;
+  const nc = fulfilled ? newCustomers(fulfilled, from90, today, 18, { includeHouse: false, history }) : null;
 
   const revenue: Metric = {
     id: "orders.revenue_30d",

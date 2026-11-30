@@ -54,8 +54,68 @@ type Row = {
   items: { total_cost?: number | null }[] | null;
 };
 
-/** Every fulfilled order with a completion date, oldest first. */
-export async function loadFulfilled(supabase: SupabaseClient): Promise<FulfilledOrder[] | null> {
+// ---------- full history (fishbowl_so_history) ----------
+//
+// The SO mirror only reaches ~365 days back. fishbowl_so_history holds one
+// slim row per SO ever (from the nightly sync, 2026-11-30), so with it:
+//   - customers are keyed by Fishbowl customer id ("id:678"), not name;
+//   - first order placed is the true first-ever order;
+//   - the new-customer look-back sees every delivery, not just the last year.
+// While the table is still empty everything falls back to the mirror alone.
+
+const HISTORY_ORDERED = new Set([20, 25, 60, 70, 95]); // issued … fulfilled/closed short/historical
+const HISTORY_DELIVERED = new Set([60, 70, 95]);       // something shipped
+
+export type History = {
+  rows: number;
+  soKey: Map<string, string>;          // so_number -> customer key
+  firstOrdered: Map<string, string>;   // customer key -> plant day of first SO issued
+  delivered: Map<string, string[]>;    // customer key -> plant days of every completed delivery
+  earliest: string | null;             // first completed delivery in the history
+};
+
+export function historyKey(fbCustomerId: number | null, name: string | null): string {
+  return fbCustomerId !== null && fbCustomerId !== undefined ? `id:${fbCustomerId}` : customerKey(name);
+}
+
+export async function loadHistory(supabase: SupabaseClient): Promise<History | null> {
+  const h: History = { rows: 0, soKey: new Map(), firstOrdered: new Map(), delivered: new Map(), earliest: null };
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await supabase
+      .from("fishbowl_so_history")
+      .select("so_number, fb_customer_id, customer_name, status_id, date_issued, date_completed")
+      .order("fb_so_id")
+      .range(from, from + PAGE - 1);
+    if (error) return null;
+    for (const r of (data ?? []) as {
+      so_number: string; fb_customer_id: number | null; customer_name: string | null;
+      status_id: number | null; date_issued: string | null; date_completed: string | null;
+    }[]) {
+      h.rows += 1;
+      const key = historyKey(r.fb_customer_id, r.customer_name);
+      h.soKey.set(r.so_number, key);
+      const st = r.status_id ?? -1;
+      if (HISTORY_ORDERED.has(st) && r.date_issued) {
+        const d = plantDay(r.date_issued);
+        const cur = h.firstOrdered.get(key);
+        if (!cur || d < cur) h.firstOrdered.set(key, d);
+      }
+      if (HISTORY_DELIVERED.has(st) && r.date_completed) {
+        const d = plantDay(r.date_completed);
+        const l = h.delivered.get(key) ?? [];
+        l.push(d);
+        h.delivered.set(key, l);
+        if (!h.earliest || d < h.earliest) h.earliest = d;
+      }
+    }
+    if (!data || data.length < PAGE) break;
+  }
+  return h.rows > 0 ? h : null;
+}
+
+/** Every fulfilled order with a completion date, oldest first. With the
+ *  history loaded, customers are keyed by Fishbowl customer id. */
+export async function loadFulfilled(supabase: SupabaseClient, history?: History | null): Promise<FulfilledOrder[] | null> {
   const out: FulfilledOrder[] = [];
   const names = new Map<string, string>();
   for (let from = 0; ; from += PAGE) {
@@ -69,7 +129,7 @@ export async function loadFulfilled(supabase: SupabaseClient): Promise<Fulfilled
     if (error) return null;
     for (const r of (data ?? []) as Row[]) {
       if (!r.date_completed) continue;
-      const key = customerKey(r.customer_name);
+      const key = history?.soKey.get(r.so_number) ?? customerKey(r.customer_name);
       if (!names.has(key)) names.set(key, (r.customer_name ?? "—").trim());
       const cost = (r.items ?? []).reduce((a, it) => a + (typeof it?.total_cost === "number" ? it.total_cost : 0), 0);
       out.push({
@@ -237,7 +297,7 @@ export function newCustomers(
   from: string,
   to: string,
   lookbackMonths: number,
-  opts: { includeHouse: boolean; firstOrdered?: Map<string, string> | null },
+  opts: { includeHouse: boolean; firstOrdered?: Map<string, string> | null; history?: History | null },
 ): NewCustomers {
   const days = new Map<string, string[]>(); // customer -> sorted fulfilled days
   for (const r of rows) {
@@ -246,6 +306,14 @@ export function newCustomers(
     list.push(r.day);
     days.set(r.customerKey, list);
   }
+  // Every delivery Fishbowl ever recorded, beyond the mirror's year.
+  if (opts.history) {
+    for (const [key, list] of opts.history.delivered) {
+      const cur = days.get(key) ?? [];
+      days.set(key, cur.concat(list));
+    }
+  }
+  const firstOrdered = opts.history?.firstOrdered ?? opts.firstOrdered ?? null;
   for (const l of days.values()) l.sort();
 
   const inPeriod = new Map<string, FulfilledOrder[]>();
@@ -270,11 +338,11 @@ export function newCustomers(
       revenue += o.revenue;
       if (o.cost !== null) { gross += o.revenue - o.cost; costKnownRevenue += o.revenue; costKnown += 1; }
     }
-    out.push({ key, name: orders[0].customer, firstDay: first, firstOrdered: opts.firstOrdered?.get(key) ?? null, orders: orders.length, revenue, gross, costKnownRevenue, costKnown });
+    out.push({ key, name: orders[0].customer, firstDay: first, firstOrdered: firstOrdered?.get(key) ?? null, orders: orders.length, revenue, gross, costKnownRevenue, costKnown });
   }
   out.sort((a, b) => b.revenue - a.revenue);
 
-  const earliest = firstDay(rows);
+  const earliest = opts.history?.earliest ?? firstDay(rows);
   return {
     lookbackMonths,
     customers: out,
