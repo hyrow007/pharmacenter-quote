@@ -1,5 +1,7 @@
 import AppHeader from "../../_components/AppHeader";
-import { addMonths, firstDay, loadFirstOrdered, loadFulfilled, loadHistory, monthEnd, newCustomers, salesByCustomer } from "@/app/orders/_lib/revenue";
+import { addMonths, firstDay, loadFirstOrdered, loadFulfilled, loadHistory, monthEnd, newCustomers, salesByCustomer, type GroupTotals, type NewCustomer } from "@/app/orders/_lib/revenue";
+import type { Lang } from "@/lib/i18n/dict";
+import type { KT } from "../_lib/i18n";
 import LineChart, { PALETTE } from "../_components/LineChart";
 import { fmtDay, fmtMonth, fmtPct, fmtUsd, fmtUsdCompact, kpiPage, one } from "../_lib/pageCtx";
 import { plantToday } from "../_lib/run";
@@ -163,76 +165,121 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
           )}
 
           <h2 id="new" className={s.h2}>{t("newTitle")}</h2>
-          <p className={s.note}>{t("newLede", { n: lookback })}</p>
-          {ncLimited ? (
+          <p className={s.note}>{nc?.canTellReturning ? t("newLedeSplit", { n: lookback }) : t("newLede", { n: lookback })}</p>
+          {ncLimited && !nc?.canTellReturning ? (
             <p className={s.note}>{t("historyLimit", { first: fmtDay(first!, lang), full: fmtDay(nc!.fullHistoryFrom!, lang), n: lookback })}</p>
           ) : null}
-          {!nc || nc.count === 0 ? (
-            <p className={s.note}>{t("noneNew")}</p>
-          ) : (
+          {nc ? (
+            <CustomerGroup
+              t={t}
+              lang={lang}
+              list={nc.customers.filter((c) => c.kind === "new")}
+              totals={nc}
+              periodRevenue={nc.periodRevenue}
+              countLabel={t("newCount")}
+              empty={t("noneNew")}
+              returning={false}
+            />
+          ) : null}
+
+          {nc?.canTellReturning ? (
             <>
-              <div className={s.stats}>
-                <div className={s.stat}>
-                  <p className={s.statLabel}>{t("newCount")}</p>
-                  <p className={s.statValue}>{nc.count}</p>
-                </div>
-                <div className={s.stat}>
-                  <p className={s.statLabel}>{t("newRevenue")}</p>
-                  <p className={s.statValue}>{fmtUsd(nc.revenue, lang)}</p>
-                  {nc.periodRevenue > 0 ? <p className={s.statSub}>{t("newShare", { pct: fmtPct(nc.revenue / nc.periodRevenue, lang) })}</p> : null}
-                </div>
-                <div className={s.stat}>
-                  <p className={s.statLabel}>{t("grossProfit")}</p>
-                  <p className={s.statValue}>{fmtUsd(nc.gross, lang)}</p>
-                  {nc.costKnownRevenue > 0 ? <p className={s.statSub}>{t("grossMargin", { pct: fmtPct(nc.gross / nc.costKnownRevenue, lang) })}</p> : null}
-                </div>
-              </div>
-              {nc.ordersKnown < nc.ordersTotal ? (
-                <p className={s.note}>{t("costCoverage", { known: nc.ordersKnown, total: nc.ordersTotal })}</p>
-              ) : null}
-              <div className={s.tableWrap}>
-                <table className={s.table}>
-                  <thead>
-                    <tr>
-                      <th>{t("colCustomer")}</th>
-                      <th>{t("colFirstOrdered")}</th>
-                      <th>{t("colFirst")}</th>
-                      <th className={s.num}>{t("colOrders")}</th>
-                      <th className={s.num}>{t("colRevenue")}</th>
-                      <th className={s.num}>{t("colGross")}</th>
-                      <th className={s.num}>{t("colMargin")}</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {nc.customers.map((c) => (
-                      <tr key={c.key}>
-                        <td>{c.name}</td>
-                        <td>{c.firstOrdered ? fmtDay(c.firstOrdered, lang) : "—"}</td>
-                        <td>{fmtDay(c.firstDay, lang)}</td>
-                        <td className={s.num}>{c.orders}</td>
-                        <td className={s.num}>{fmtUsd(c.revenue, lang)}</td>
-                        <td className={s.num}>{c.costKnown > 0 ? fmtUsd(c.gross, lang) : "—"}</td>
-                        <td className={s.num}>{c.costKnownRevenue > 0 ? fmtPct(c.gross / c.costKnownRevenue, lang) : "—"}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                  <tfoot>
-                    <tr>
-                      <td>{t("total")}</td>
-                      <td />
-                      <td />
-                      <td className={s.num}>{nc.ordersTotal}</td>
-                      <td className={s.num}>{fmtUsd(nc.revenue, lang)}</td>
-                      <td className={s.num}>{fmtUsd(nc.gross, lang)}</td>
-                      <td className={s.num}>{nc.costKnownRevenue > 0 ? fmtPct(nc.gross / nc.costKnownRevenue, lang) : "—"}</td>
-                    </tr>
-                  </tfoot>
-                </table>
-              </div>
+              <h2 id="returning" className={s.h2}>{t("returningTitle")}</h2>
+              <p className={s.note}>{t("returningLede", { n: lookback })}</p>
+              <CustomerGroup
+                t={t}
+                lang={lang}
+                list={nc.customers.filter((c) => c.kind === "returning")}
+                totals={nc.returning}
+                periodRevenue={nc.periodRevenue}
+                countLabel={t("returningCount")}
+                empty={t("noneReturning")}
+                returning
+              />
             </>
-          )}
+          ) : null}
         </div>
       </main>
     </div>
+  );
+}
+
+function CustomerGroup({
+  t, lang, list, totals, periodRevenue, countLabel, empty, returning,
+}: {
+  t: KT;
+  lang: Lang;
+  list: NewCustomer[];
+  totals: GroupTotals;
+  periodRevenue: number;
+  countLabel: string;
+  empty: string;
+  returning: boolean;
+}) {
+  if (list.length === 0) return <p className={s.note}>{empty}</p>;
+  return (
+    <>
+      <div className={s.stats}>
+        <div className={s.stat}>
+          <p className={s.statLabel}>{countLabel}</p>
+          <p className={s.statValue}>{totals.count}</p>
+        </div>
+        <div className={s.stat}>
+          <p className={s.statLabel}>{t("newRevenue")}</p>
+          <p className={s.statValue}>{fmtUsd(totals.revenue, lang)}</p>
+          {periodRevenue > 0 ? <p className={s.statSub}>{t("newShare", { pct: fmtPct(totals.revenue / periodRevenue, lang) })}</p> : null}
+        </div>
+        <div className={s.stat}>
+          <p className={s.statLabel}>{t("grossProfit")}</p>
+          <p className={s.statValue}>{fmtUsd(totals.gross, lang)}</p>
+          {totals.costKnownRevenue > 0 ? <p className={s.statSub}>{t("grossMargin", { pct: fmtPct(totals.gross / totals.costKnownRevenue, lang) })}</p> : null}
+        </div>
+      </div>
+      {totals.ordersKnown < totals.ordersTotal ? (
+        <p className={s.note}>{t("costCoverage", { known: totals.ordersKnown, total: totals.ordersTotal })}</p>
+      ) : null}
+      <div className={s.tableWrap}>
+        <table className={s.table}>
+          <thead>
+            <tr>
+              <th>{t("colCustomer")}</th>
+              <th>{t("colFirstOrdered")}</th>
+              {returning ? <th>{t("colLastBefore")}</th> : null}
+              <th>{t("colFirst")}</th>
+              <th className={s.num}>{t("colOrders")}</th>
+              <th className={s.num}>{t("colRevenue")}</th>
+              <th className={s.num}>{t("colGross")}</th>
+              <th className={s.num}>{t("colMargin")}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {list.map((c) => (
+              <tr key={c.key}>
+                <td>{c.name}</td>
+                <td>{c.firstOrdered ? fmtDay(c.firstOrdered, lang) : "—"}</td>
+                {returning ? <td>{c.lastBefore ? fmtDay(c.lastBefore, lang) : "—"}</td> : null}
+                <td>{fmtDay(c.firstDay, lang)}</td>
+                <td className={s.num}>{c.orders}</td>
+                <td className={s.num}>{fmtUsd(c.revenue, lang)}</td>
+                <td className={s.num}>{c.costKnown > 0 ? fmtUsd(c.gross, lang) : "—"}</td>
+                <td className={s.num}>{c.costKnownRevenue > 0 ? fmtPct(c.gross / c.costKnownRevenue, lang) : "—"}</td>
+              </tr>
+            ))}
+          </tbody>
+          <tfoot>
+            <tr>
+              <td>{t("total")}</td>
+              <td />
+              {returning ? <td /> : null}
+              <td />
+              <td className={s.num}>{totals.ordersTotal}</td>
+              <td className={s.num}>{fmtUsd(totals.revenue, lang)}</td>
+              <td className={s.num}>{fmtUsd(totals.gross, lang)}</td>
+              <td className={s.num}>{totals.costKnownRevenue > 0 ? fmtPct(totals.gross / totals.costKnownRevenue, lang) : "—"}</td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+    </>
   );
 }

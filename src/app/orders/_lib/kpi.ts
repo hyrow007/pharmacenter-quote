@@ -137,13 +137,13 @@ export const ordersMetrics: MetricSource = async (supabase) => {
     direction: "up",
     alarm: { changePct: 50, vsDays: 30 },
     coverage: nc ? { known: nc.ordersKnown, total: nc.ordersTotal } : undefined,
-    note: { en: "New = no fulfilled order in the 18 months before.", es: "Nuevo = sin órdenes despachadas en los 18 meses anteriores." },
+    note: { en: "First delivery ever. Customers returning after 18+ months are counted separately on the Sales page.", es: "Primera entrega de su historia. Los clientes que regresan tras 18+ meses se cuentan aparte en Ventas." },
     detail: nc
       ? {
           revenue: Math.round(nc.revenue * 100) / 100,
           gross: Math.round(nc.gross * 100) / 100,
           lookback_months: nc.lookbackMonths,
-          top_customers: nc.customers.slice(0, 5).map((c) => ({ customer: c.name, value: Math.round(c.revenue * 100) / 100 })),
+          top_customers: nc.customers.filter((c) => c.kind === "new").slice(0, 5).map((c) => ({ customer: c.name, value: Math.round(c.revenue * 100) / 100 })),
         }
       : {},
     href: "/sales#new",

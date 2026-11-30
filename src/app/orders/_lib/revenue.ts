@@ -271,11 +271,28 @@ export type NewCustomer = {
   gross: number;           // over orders with a known cost
   costKnownRevenue: number; // revenue of the orders the gross rests on
   costKnown: number;
+  // "new": no delivery ever before firstDay. "returning": delivered before,
+  // but nothing in the look-back window (user, 2026-11-30: split them).
+  kind: "new" | "returning";
+  lastBefore: string | null;  // last delivery before coming back (returning only)
+};
+
+export type GroupTotals = {
+  count: number;
+  revenue: number;
+  gross: number;
+  costKnownRevenue: number;
+  ordersKnown: number;
+  ordersTotal: number;
 };
 
 export type NewCustomers = {
   lookbackMonths: number;
-  customers: NewCustomer[];  // by revenue, descending
+  customers: NewCustomer[];  // new AND returning, by revenue, descending
+  /** True when the full SO history is loaded, so new vs returning is known. */
+  canTellReturning: boolean;
+  returning: GroupTotals;
+  // The fields below are NEW customers only.
   count: number;
   revenue: number;
   gross: number;
@@ -331,27 +348,39 @@ export function newCustomers(
   for (const [key, orders] of inPeriod) {
     const first = orders.reduce((a, o) => (o.day < a ? o.day : a), orders[0].day);
     const windowStart = addMonths(first, -lookbackMonths);
-    const before = (days.get(key) ?? []).some((d) => d >= windowStart && d < first);
-    if (before) continue;
+    const prior = (days.get(key) ?? []).filter((d) => d < first);
+    if (prior.some((d) => d >= windowStart)) continue; // delivered within the look-back: not new
+    const lastBefore = prior.length ? prior.reduce((a, d) => (d > a ? d : a)) : null;
     let revenue = 0, gross = 0, costKnownRevenue = 0, costKnown = 0;
     for (const o of orders) {
       revenue += o.revenue;
       if (o.cost !== null) { gross += o.revenue - o.cost; costKnownRevenue += o.revenue; costKnown += 1; }
     }
-    out.push({ key, name: orders[0].customer, firstDay: first, firstOrdered: firstOrdered?.get(key) ?? null, orders: orders.length, revenue, gross, costKnownRevenue, costKnown });
+    out.push({ key, name: orders[0].customer, firstDay: first, firstOrdered: firstOrdered?.get(key) ?? null, orders: orders.length, revenue, gross, costKnownRevenue, costKnown, kind: lastBefore ? "returning" : "new", lastBefore });
   }
   out.sort((a, b) => b.revenue - a.revenue);
 
   const earliest = opts.history?.earliest ?? firstDay(rows);
+  const totals = (list: NewCustomer[]): GroupTotals => ({
+    count: list.length,
+    revenue: list.reduce((a, c) => a + c.revenue, 0),
+    gross: list.reduce((a, c) => a + c.gross, 0),
+    costKnownRevenue: list.reduce((a, c) => a + c.costKnownRevenue, 0),
+    ordersKnown: list.reduce((a, c) => a + c.costKnown, 0),
+    ordersTotal: list.reduce((a, c) => a + c.orders, 0),
+  });
+  const fresh = totals(out.filter((c) => c.kind === "new"));
   return {
     lookbackMonths,
     customers: out,
-    count: out.length,
-    revenue: out.reduce((a, c) => a + c.revenue, 0),
-    gross: out.reduce((a, c) => a + c.gross, 0),
-    costKnownRevenue: out.reduce((a, c) => a + c.costKnownRevenue, 0),
-    ordersKnown: out.reduce((a, c) => a + c.costKnown, 0),
-    ordersTotal: out.reduce((a, c) => a + c.orders, 0),
+    canTellReturning: !!opts.history,
+    returning: totals(out.filter((c) => c.kind === "returning")),
+    count: fresh.count,
+    revenue: fresh.revenue,
+    gross: fresh.gross,
+    costKnownRevenue: fresh.costKnownRevenue,
+    ordersKnown: fresh.ordersKnown,
+    ordersTotal: fresh.ordersTotal,
     periodRevenue,
     fullHistoryFrom: earliest ? addMonths(earliest, lookbackMonths) : null,
   };
