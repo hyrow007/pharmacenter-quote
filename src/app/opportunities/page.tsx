@@ -31,6 +31,11 @@ export const metadata = { title: "Opportunities" };
 const NOPE_GROUP = "group_mm16m8w6";
 const CLOSED_GROUP = "group_mm16hhwc";
 
+// Business Development Projects: any group whose title says so. Matched by
+// title, not id, because the group does not exist on the board yet -- the
+// section appears the moment someone creates it, with no deploy.
+const isBdGroup = (title: string | null) => !!title && /business\s*development/i.test(title);
+
 type Row = BoardItem;
 
 function fmtDay(iso: string, lang: Lang): string {
@@ -84,8 +89,8 @@ function OppRow({
   t: OT;
   lang: Lang;
 }) {
-  const due = r.next_follow_up!;
-  const d = daysBetween(due, today); // positive = late
+  const due = r.next_follow_up;
+  const d = due ? daysBetween(due, today) : 0; // positive = late
   return (
     <div className={s.row}>
       <div className={s.rowMain}>
@@ -107,9 +112,13 @@ function OppRow({
           {r.company && r.company !== r.name ? <div className={s.company}>{r.company}</div> : null}
         </div>
         <div className={`${s.dim} ${s.hideNarrow}`}>{r.classification ?? "—"}</div>
-        <div className={d > 0 ? s.late : s.soon}>
-          {fmtDay(due, lang)} · {d > 0 ? t("daysLate", { n: d }) : d === 0 ? t("today") : t("inDays", { n: -d })}
-        </div>
+        {due ? (
+          <div className={d > 0 ? s.late : s.soon}>
+            {fmtDay(due, lang)} · {d > 0 ? t("daysLate", { n: d }) : d === 0 ? t("today") : t("inDays", { n: -d })}
+          </div>
+        ) : (
+          <div className={s.dim}>{t("noFollowUp")}</div>
+        )}
         <div className={`${s.dim} ${s.hideNarrow}`}>{r.last_interaction ? fmtDay(r.last_interaction, lang) : "—"}</div>
       </div>
       <details className={s.details}>
@@ -139,7 +148,7 @@ function OwnerPanels({
   quotes: Map<string, string>;
   t: OT;
   lang: Lang;
-  countKey: "nOverdue" | "nDue";
+  countKey: "nOverdue" | "nDue" | "nProjects";
   countClass: string;
 }) {
   return (
@@ -235,6 +244,11 @@ export default async function OpportunitiesPage() {
   const dueSoon = live.filter((i) => i.next_follow_up && i.next_follow_up >= today && i.next_follow_up <= weekOut).sort(byDue);
   const unclassified = live.filter((i) => !i.classification);
   const noOwner = live.filter((i) => i.owners.length === 0);
+  // Every live BD project, follow-up date or not -- soonest due first, undated last.
+  const bdGroupExists = items.some((i) => isBdGroup(i.group_title));
+  const bd = live
+    .filter((i) => isBdGroup(i.group_title))
+    .sort((a, b) => (a.next_follow_up ?? "9999") < (b.next_follow_up ?? "9999") ? -1 : 1);
 
   return (
     <div className="app-shell">
@@ -290,6 +304,15 @@ export default async function OpportunitiesPage() {
               <OwnerPanels rows={dueSoon} today={today} quotes={quotes} t={t} lang={lang} countKey="nDue" countClass={s.countDue} />
             ) : (
               <p className={s.empty}>{t("dueNone")}</p>
+            )}
+          </section>
+
+          <section className={s.section} aria-labelledby="bd">
+            <h2 id="bd" className={s.sectionTitle}>{t("bdTitle")}</h2>
+            {bd.length ? (
+              <OwnerPanels rows={bd} today={today} quotes={quotes} t={t} lang={lang} countKey="nProjects" countClass={s.countDue} />
+            ) : (
+              <p className={s.empty}>{bdGroupExists ? t("bdNone") : t("bdNoGroup")}</p>
             )}
           </section>
 
