@@ -18,8 +18,14 @@
 export const DEFAULT_DECLARED_VALUE_USD = 1;
 export const MAX_DECLARED_VALUE_USD = 2500;
 
-/** Destinations FedEx ships from the US without customs paperwork. */
-export const NO_CUSTOMS_COUNTRIES = new Set(["US", "PR", "VI", "GU", "AS", "MP"]);
+/**
+ * US territories. FedEx rates shipments there from PharmaCenter's account on
+ * its INTERNATIONAL services only (San Juan, 2026-11-30: International
+ * Economy / Priority / First, nothing domestic), and those refuse a label with
+ * no customs value ("TOTALCUSTOMSVALUE.REQUIRED"). So they get the same
+ * customs details as abroad, whether written as country PR or as US + state PR.
+ */
+export const US_TERRITORIES = new Set(["PR", "VI", "GU", "AS", "MP"]);
 
 export const CUSTOMS_ITEMS = {
   supplement_finished: {
@@ -98,8 +104,9 @@ export type Customs = {
   recipientTaxId: string | null;
 };
 
-export function needsCustoms(countryCode: string): boolean {
-  return !NO_CUSTOMS_COUNTRIES.has(countryCode);
+export function needsCustoms(countryCode: string, stateProvince?: string | null): boolean {
+  if (countryCode !== "US") return true;
+  return US_TERRITORIES.has((stateProvince ?? "").trim().toUpperCase());
 }
 
 /** Spread the shipment's value across lines in whole cents, summing exactly. */

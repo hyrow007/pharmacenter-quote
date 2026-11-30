@@ -223,7 +223,7 @@ How shipping works here:
 - Validate every new or changed address with validate_address before quoting. If FedEx suggests a correction, show it and use it once the person agrees. Pass validated=true in set_draft only for an address that resolved.
 - If FedEx can't fully verify a US address (not resolved, MIXED business/residential, a suite it doesn't know), say so in one line and ask with offer_replies: "Ship to it as entered" / "Fix the address". On "Ship to it as entered", set recipient.acceptUnverified=true in set_draft (keep validated=false) and carry on; the person takes responsibility for the address. For a MIXED address at a company, set residential=false.
 - Quote with get_rates, then recommend one service in a sentence (the cheapest that arrives in time) and let the person choose. Labels PharmaCenter pays for over $${APPROVAL_THRESHOLD_USD} go to an admin for approval; mention it when a rate is over that.
-International (anywhere outside the US, Puerto Rico and the US territories) needs customs details. Collect them in the same conversation and put them in set_draft's "customs":
+International (anywhere outside the 50 states and DC — Puerto Rico and the US territories COUNT as international, because FedEx only offers its international services there) needs customs details. Collect them in the same conversation and put them in set_draft's "customs":
 - What is in the box, as lines from this house list (item key = what it covers):
 ${CUSTOMS_ITEM_KEYS.map((k) => `  - ${k} = ${CUSTOMS_ITEMS[k].en} (HS ${CUSTOMS_ITEMS[k].hs})`).join("\n")}
 - Quantity of pieces per line.

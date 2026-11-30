@@ -95,9 +95,9 @@ const bool = (v: unknown) => v === true;
 const uuid = (v: unknown) =>
   typeof v === "string" && /^[0-9a-f-]{36}$/i.test(v) ? v : null;
 
-/** Needs customs paperwork (Puerto Rico and the other US territories do not). */
+/** Needs customs details: anywhere outside the 50 states + DC, Puerto Rico and the territories included. */
 export function isInternational(d: Pick<Draft, "recipient">): boolean {
-  return needsCustoms(d.recipient.countryCode);
+  return needsCustoms(d.recipient.countryCode, d.recipient.stateProvince);
 }
 
 function checkCustoms(raw: unknown, problems: string[]): Customs {
