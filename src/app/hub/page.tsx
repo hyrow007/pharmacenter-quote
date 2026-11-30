@@ -225,6 +225,28 @@ const TOOLS: Tool[] = [
     ),
   },
   {
+    key: "issues",
+    group: "production",
+    href: "https://issues.pharmacenter.app/",
+    titleKey: "hubIssuesName",
+    descKey: "hubIssuesDesc",
+    // The app is live at quote.pharmacenter.app/issues the moment this
+    // deploys; the tile stays dimmed until issues.pharmacenter.app itself is
+    // provisioned (Vercel domain, Wix CNAME, Supabase redirect allowlist),
+    // the same way Opportunities waited.
+    comingSoon: true,
+    // A part with a flag on it. Not a warning triangle -- every app has one
+    // of those for something transient, and this is the opposite: a problem
+    // that stays attached to a part until somebody closes it out.
+    icon: (
+      <svg {...ICON}>
+        <rect x="3.5" y="9" width="9" height="9" rx="1" />
+        <path d="M16.5 20V5" />
+        <path d="M16.5 5.5h4.5l-1.4 2.2 1.4 2.3h-4.5" />
+      </svg>
+    ),
+  },
+  {
     key: "pallet",
     group: "fulfillment",
     // Host not provisioned yet; set it alongside dropping comingSoon.

@@ -11,6 +11,11 @@ import { compareSoNumbers,
   ESTIMATE_STATUS_ID,
 } from "./_lib/boardOrder";
 import { describeFreshness } from "@/lib/freshness";
+import {
+  loadOpenPartIssues,
+  issuesByPart,
+  issuesForOrder,
+} from "@/lib/partIssues";
 import { getLangFromCookie } from "@/lib/i18n/server";
 import { makeT } from "@/lib/i18n/dict";
 import {
@@ -109,7 +114,7 @@ export default async function OrdersLandingPage() {
   // Fan out reads in parallel — main SO list, key-points cache, Monday
   // activity, meeting notes, and linked purchase orders. Meeting notes
   // need a per-SO latest so we roll that up in Node after the fetch.
-  const [soRes, synRes, mondayRes, notesRes, poRes, woRes, invRes, corrRes] =
+  const [soRes, synRes, mondayRes, notesRes, poRes, woRes, invRes, corrRes, partIssues] =
     await Promise.all([
     supabase
       .from("fishbowl_sales_orders")
@@ -188,7 +193,14 @@ export default async function OrdersLandingPage() {
       .is("retracted_at", null)
       .order("created_at", { ascending: false })
       .limit(1000),
+    // Production issues raised against a part number in the issue register.
+    // An open one alerts on every order carrying that part -- including
+    // estimates, because a part with a known problem is worth knowing about
+    // before the order is even committed.
+    loadOpenPartIssues(supabase),
   ]);
+
+  const partIssueIdx = issuesByPart(partIssues);
 
   const rows = (soRes.data ?? []) as unknown as SoRow[];
 
@@ -923,6 +935,11 @@ export default async function OrdersLandingPage() {
                       const shortComponents = isEstimate
                         ? []
                         : (shortagesBySo.get(key) ?? []);
+                      // Unlike work orders and shortages, part issues DO
+                      // apply to estimates: the point of the register is that
+                      // the problem outlives any one order, so it should be
+                      // visible while the next one is still being quoted.
+                      const cardIssues = issuesForOrder(so.items, partIssueIdx);
 
                       return (
                         <Link
@@ -1399,6 +1416,68 @@ export default async function OrdersLandingPage() {
                                   ) : null}
                                 </span>
                               ))}
+                            </div>
+                          ) : null}
+
+                          {/* Open issues on a part this order carries.
+                              Raised in the issue register and shown here as
+                              plain text, not a link: the card is already one
+                              big link to the SO page, and the SO page is
+                              where each issue is spelled out with a way
+                              through to it. */}
+                          {cardIssues.length > 0 ? (
+                            <div
+                              style={{
+                                display: "flex",
+                                flexWrap: "wrap",
+                                gap: 6,
+                                marginBottom: 6,
+                                alignItems: "center",
+                              }}
+                            >
+                              <span
+                                style={{
+                                  fontSize: 9.5,
+                                  fontWeight: 700,
+                                  letterSpacing: "0.14em",
+                                  textTransform: "uppercase",
+                                  color: "#8f2f1f",
+                                }}
+                              >
+                                {t("partIssuesTitle")}
+                              </span>
+                              {cardIssues.slice(0, 2).map((pi) => (
+                                <span
+                                  key={pi.id}
+                                  style={{
+                                    fontSize: 11,
+                                    padding: "2px 8px",
+                                    borderRadius: 999,
+                                    background: "#fdeeea",
+                                    border: "1px solid #e8b3a6",
+                                    color: "#7d2a18",
+                                    display: "inline-flex",
+                                    gap: 6,
+                                    alignItems: "baseline",
+                                  }}
+                                >
+                                  <span
+                                    style={{
+                                      fontFamily:
+                                        "'IBM Plex Mono', ui-monospace, monospace",
+                                      fontWeight: 700,
+                                    }}
+                                  >
+                                    {pi.part_num}
+                                  </span>
+                                  <span>{pi.title}</span>
+                                </span>
+                              ))}
+                              {cardIssues.length > 2 ? (
+                                <span style={{ fontSize: 11, color: "#8f5a4a" }}>
+                                  +{cardIssues.length - 2}
+                                </span>
+                              ) : null}
                             </div>
                           ) : null}
 

@@ -17,6 +17,7 @@ export async function generateMetadata() {
   if (host.startsWith("ship.") || host.startsWith("shipping.")) return { title: "Shipping" };
   if (host.startsWith("kpi.") || host.startsWith("kpis.")) return { title: "KPIs" };
   if (host.startsWith("opportunity.") || host.startsWith("opportunities.")) return { title: "Opportunities" };
+  if (host.startsWith("issue.") || host.startsWith("issues.")) return { title: "Part Issues" };
   if (host.startsWith("admin.")) return { title: "Admin" };
   if (host.startsWith("order.") || host.startsWith("orders.")) return { title: "Sales Orders" };
   if (host.startsWith("formula.") || host.startsWith("formulas.")) return { title: "Formulas" };
@@ -55,6 +56,8 @@ export default async function Home({
     hostHeader.startsWith("kpi.") || hostHeader.startsWith("kpis.");
   const isOpportunityHost =
     hostHeader.startsWith("opportunity.") || hostHeader.startsWith("opportunities.");
+  const isIssueHost =
+    hostHeader.startsWith("issue.") || hostHeader.startsWith("issues.");
   const isAdminHost = hostHeader.startsWith("admin.");
   // The hub hosts: pharmacenter.app and pharmacenter.tools (www. of either).
   // An exact match after stripping the port and a www. prefix, because every
@@ -71,6 +74,7 @@ export default async function Home({
     if (isShipHost) redirect("/shipping");
     if (isKpiHost) redirect("/kpi");
     if (isOpportunityHost) redirect("/opportunities");
+    if (isIssueHost) redirect("/issues");
     if (isAdminHost) redirect("/admin");
     if (isMeetingHost) redirect("/meetings");
     if (isApexHost) redirect("/hub");
@@ -143,6 +147,12 @@ export default async function Home({
         titleTop: "Opportunities",
         titleSub: "Pipeline",
         lede: t("signInLedeOpportunity"),
+      }
+    : isIssueHost
+    ? {
+        titleTop: "Part",
+        titleSub: "Issues",
+        lede: t("signInLedeIssues"),
       }
     : isAdminHost
     ? {

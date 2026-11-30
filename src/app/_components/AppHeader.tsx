@@ -37,6 +37,11 @@ export type AppContext =
   | "shipping"
   | "kpi"
   | "opportunities"
+  // issues.pharmacenter.app -- the part issue register. Its own app because
+  // the person who notices a production problem is on the floor, not in the
+  // sales-order tracker, and an issue can be raised on a part with no open
+  // order at all.
+  | "issues"
   // admin.pharmacenter.app -- the ecosystem's own index. The panel is an app;
   // what sits under it (Monday status, overhead bands) are its surfaces.
   | "admin"
@@ -71,6 +76,7 @@ export default async function AppHeader({ user, appContext }: Props) {
   const onKpiHost = host.startsWith("kpi.") || host.startsWith("kpis.");
   const onOpportunityHost =
     host.startsWith("opportunity.") || host.startsWith("opportunities.");
+  const onIssueHost = host.startsWith("issue.") || host.startsWith("issues.");
   const onAdminHost = host.startsWith("admin.");
   // Hub hosts only: pharmacenter.app, pharmacenter.tools and their www.
   // Deliberately NOT a suffix test -- "quote.pharmacenter.app" ends with the
@@ -98,6 +104,8 @@ export default async function AppHeader({ user, appContext }: Props) {
           ? "kpi"
         : onOpportunityHost
           ? "opportunities"
+        : onIssueHost
+          ? "issues"
         : onAdminHost
           ? "admin"
         : (appContext ??
@@ -143,6 +151,10 @@ export default async function AppHeader({ user, appContext }: Props) {
                 ? onOpportunityHost
                   ? "/"
                   : "https://opportunity.pharmacenter.app/"
+              : ctx === "issues"
+                ? onIssueHost
+                  ? "/"
+                  : "https://issues.pharmacenter.app/"
               : ctx === "admin"
                 ? onAdminHost
                   ? "/"
@@ -167,6 +179,8 @@ export default async function AppHeader({ user, appContext }: Props) {
                 ? "KPIs"
               : ctx === "opportunities"
                 ? "Opportunities"
+              : ctx === "issues"
+                ? "Part"
               : ctx === "admin"
                 ? "Admin"
               : ctx === "packing-list"
@@ -189,6 +203,8 @@ export default async function AppHeader({ user, appContext }: Props) {
                 ? "Overview"
               : ctx === "opportunities"
                 ? "Pipeline"
+              : ctx === "issues"
+                ? "Issues"
               : ctx === "admin"
                 ? "Panel"
               : ctx === "packing-list"
@@ -254,6 +270,7 @@ export default async function AppHeader({ user, appContext }: Props) {
               onShipHost={onShipHost}
               onKpiHost={onKpiHost}
               onOpportunityHost={onOpportunityHost}
+              onIssueHost={onIssueHost}
               onAdminHost={onAdminHost}
               appContext={ctx}
               lang={lang}

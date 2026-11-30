@@ -80,6 +80,18 @@ function isOpportunityHost(host: string | null): boolean {
   return host.startsWith("opportunity.") || host.startsWith("opportunities.");
 }
 
+// issue.pharmacenter.app / issues.pharmacenter.app is the part issue
+// register -- production problems logged against a part number, which then
+// alert on every open sales order carrying that part. It gets its own host
+// rather than living inside Orders because the person who NOTICES an issue is
+// on the floor or in QC and has no reason to open a sales-order tracker, and
+// because an issue can be raised on a part with no open order at all. Same
+// pattern; fronts /issues.
+function isIssueHost(host: string | null): boolean {
+  if (!host) return false;
+  return host.startsWith("issue.") || host.startsWith("issues.");
+}
+
 // admin.pharmacenter.app is the admin panel -- the ecosystem's own index,
 // and the home of the Monday push status and the overhead bands. The panel
 // is an app in its own right, so it gets a host like the others; the things
@@ -167,6 +179,14 @@ function shouldRewriteToShipping(pathname: string): boolean {
   if (pathname.startsWith("/api")) return false;
   if (pathname.startsWith("/auth")) return false;
   if (pathname.startsWith("/shipping")) return false;
+  if (pathname.startsWith("/_next")) return false;
+  return true;
+}
+
+function shouldRewriteToIssues(pathname: string): boolean {
+  if (pathname.startsWith("/api")) return false;
+  if (pathname.startsWith("/auth")) return false;
+  if (pathname.startsWith("/issues")) return false;
   if (pathname.startsWith("/_next")) return false;
   return true;
 }
@@ -409,6 +429,28 @@ export async function middleware(request: NextRequest) {
       const rewriteUrl = request.nextUrl.clone();
       rewriteUrl.pathname =
         pathname === "/" ? "/opportunities" : `/opportunities${pathname}`;
+      rewriteUrl.search = search;
+      const rewriteResponse = NextResponse.rewrite(rewriteUrl, { request });
+      authResponse.cookies.getAll().forEach((cookie) => {
+        rewriteResponse.cookies.set(cookie);
+      });
+      return rewriteResponse;
+    }
+  }
+
+  // issue host -- same rewrite pattern; fronts /issues. So issues.<domain>/
+  // is the register and issues.<domain>/<uuid> is one issue.
+  if (isIssueHost(host)) {
+    const { pathname, search, searchParams } = request.nextUrl;
+    const skipDueToSignInFlag = searchParams.get("showSignIn") === "1";
+    if (
+      shouldRewriteToIssues(pathname) &&
+      looksSignedIn(request) &&
+      !skipDueToSignInFlag
+    ) {
+      const rewriteUrl = request.nextUrl.clone();
+      rewriteUrl.pathname =
+        pathname === "/" ? "/issues" : `/issues${pathname}`;
       rewriteUrl.search = search;
       const rewriteResponse = NextResponse.rewrite(rewriteUrl, { request });
       authResponse.cookies.getAll().forEach((cookie) => {

@@ -32,6 +32,7 @@ export default function NavLinks({
   onShipHost,
   onKpiHost,
   onOpportunityHost,
+  onIssueHost,
   onAdminHost,
   appContext,
   lang,
@@ -48,6 +49,7 @@ export default function NavLinks({
   onShipHost?: boolean;
   onKpiHost?: boolean;
   onOpportunityHost?: boolean;
+  onIssueHost?: boolean;
   onAdminHost?: boolean;
   appContext:
     | "quote"
@@ -60,6 +62,7 @@ export default function NavLinks({
     | "shipping"
     | "kpi"
     | "opportunities"
+    | "issues"
     | "admin"
     | "hub";
   lang: Lang;
@@ -175,13 +178,21 @@ export default function NavLinks({
           {t("navOppFollowUps")}
         </Link>
       ) : null}
+      {appContext === "issues" ? (
+        <Link
+          href={onIssueHost ? "/" : "/issues"}
+          className={`app-nav__link${pathname === "/" || pathname === "/issues" ? " app-nav__link--active" : ""}`}
+        >
+          {t("navIssues")}
+        </Link>
+      ) : null}
       {/* v49: Feedback and Admin are canonical on the quote host and
           shared by all PharmaCenter apps (packing list links here too).
           From the formula subdomain they're absolute URLs — a relative
           /feedback there would get rewritten into /formulas/feedback. */}
       <Link
         href={
-          onFormulaHost || onMeetingHost || onOrderHost || onYieldHost || onDielineHost || onShipHost || onKpiHost || onOpportunityHost || onAdminHost
+          onFormulaHost || onMeetingHost || onOrderHost || onYieldHost || onDielineHost || onShipHost || onKpiHost || onOpportunityHost || onIssueHost || onAdminHost
             ? `https://quote.pharmacenter.app/feedback?from=${appContext}`
             : appContext === "quote"
               ? "/feedback"

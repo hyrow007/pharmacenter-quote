@@ -12,6 +12,11 @@ import ReadinessRow, {
 } from "@/app/orders/_components/ReadinessRow";
 import { loadBoardOrder, neighbours } from "@/app/orders/_lib/boardOrder";
 import { describeFreshness } from "@/lib/freshness";
+import {
+  loadOpenPartIssues,
+  issuesByPart,
+  issuesForOrder,
+} from "@/lib/partIssues";
 
 // /meetings/sales-orders/orders/[so]
 //
@@ -157,6 +162,16 @@ export default async function SalesOrderDetailPage({
     .select("item, state, note, set_by, set_by_name, set_at")
     .eq("so_number", row.so_number);
   const readiness = (readinessRaw ?? []) as unknown as ReadinessMark[];
+
+  // Open production issues on any part this order carries. Raised in the
+  // issue register (issues.pharmacenter.app) against the part number, so the
+  // same warning follows the part onto every order that includes it -- which
+  // is the point: the tooling that did not fit last month is still the
+  // tooling that will not fit next month.
+  const partIssues = issuesForOrder(
+    row.items,
+    issuesByPart(await loadOpenPartIssues(supabase)),
+  );
 
   // Work orders for this SO. Unlike the PO link above, this one is
   // INFERRED: PharmaCenter does not fill Fishbowl's mo.soId or
@@ -552,6 +567,90 @@ export default async function SalesOrderDetailPage({
               failed: t("readyFailed"),
             }}
           />
+
+          {partIssues.length > 0 ? (
+            <section
+              style={{
+                border: "1px solid #e8b3a6",
+                borderLeft: "4px solid #b4442f",
+                borderRadius: 12,
+                background: "#fdeeea",
+                padding: "12px 15px",
+                margin: "14px 0",
+              }}
+            >
+              <div
+                style={{
+                  fontSize: 9.5,
+                  fontWeight: 700,
+                  letterSpacing: "0.14em",
+                  textTransform: "uppercase",
+                  color: "#8f2f1f",
+                  marginBottom: 7,
+                }}
+              >
+                {t("partIssuesTitle")}
+              </div>
+              <div style={{ display: "flex", flexDirection: "column", gap: 9 }}>
+                {partIssues.map((pi) => (
+                  <a
+                    key={pi.id}
+                    href={`https://issues.pharmacenter.app/${pi.id}`}
+                    style={{ textDecoration: "none", display: "block" }}
+                  >
+                    <div style={{ display: "flex", gap: 8, alignItems: "baseline", flexWrap: "wrap" }}>
+                      <span
+                        style={{
+                          fontFamily: "'IBM Plex Mono', ui-monospace, monospace",
+                          fontSize: 12,
+                          fontWeight: 700,
+                          color: "#7d2a18",
+                        }}
+                      >
+                        {pi.part_num}
+                      </span>
+                      <span
+                        style={{
+                          fontSize: 13.5,
+                          fontWeight: 600,
+                          color: "var(--ink-1, #1f2a2d)",
+                          lineHeight: 1.4,
+                        }}
+                      >
+                        {pi.title}
+                      </span>
+                    </div>
+                    {pi.detail ? (
+                      <div
+                        style={{
+                          fontSize: 12.5,
+                          lineHeight: 1.5,
+                          color: "var(--ink-2, #415056)",
+                          marginTop: 2,
+                        }}
+                      >
+                        {pi.detail}
+                      </div>
+                    ) : null}
+                    <div style={{ fontSize: 11, color: "#8f5a4a", marginTop: 3 }}>
+                      {t("issueOpenedBy", {
+                        who: pi.opened_by_name ?? pi.opened_by,
+                        when: new Date(pi.opened_at).toLocaleDateString(
+                          lang === "es" ? "es" : "en-US",
+                          { month: "numeric", day: "numeric", year: "2-digit" },
+                        ),
+                      })}
+                      {pi.noticed_on_so && pi.noticed_on_so !== row.so_number
+                        ? ` · ${t("issueNoticedOn", { so: pi.noticed_on_so })}`
+                        : ""}
+                      {" · "}
+                      {t("partIssueView")}
+                    </div>
+                  </a>
+                ))}
+              </div>
+            </section>
+          ) : null}
 
           {row.note ? (
             <div
