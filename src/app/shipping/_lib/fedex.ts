@@ -460,6 +460,8 @@ export type PickupOption = {
   accessMinutes: number | null; // the driver needs this long between ready and close
   readyDefault: string | null;
   latestDefault: string | null;
+  readyOptions: string[];
+  latestOptions: string[];
 };
 
 function pickupAddress() {
@@ -488,20 +490,18 @@ export async function pickupAvailability(
 ): Promise<{ ok: true; options: PickupOption[] } | FedexError> {
   const c = creds();
   if (!c) return { ok: false, error: "fedex_not_configured" };
-  // Shaped like FedEx's own examples: the ZIP and country only, one request
-  // type per call (Express asks twice: today and the next business day).
-  const types = carrier === "FDXE" ? (["SAME_DAY", "FUTURE_DAY"] as const) : (["FUTURE_DAY"] as const);
-  const replies = await Promise.all(
-    types.map((type) =>
-      call("POST", "/pickup/v1/pickups/availabilities", {
-        associatedAccountNumber: { value: c.account },
-        pickupAddress: { postalCode: SHIPPER.postalCode, countryCode: SHIPPER.countryCode },
-        pickupRequestType: [type],
-        carriers: [carrier],
-        countryRelationship: international ? "INTERNATIONAL" : "DOMESTIC",
-      }),
-    ),
-  );
+  // Verified live 2026-12-01 (diag route): the ZIP + country form works and
+  // the reply lists today and the next two business days. Adding
+  // associatedAccountNumber makes FedEx answer 422 INVALID.INPUT.EXCEPTION, so
+  // it is left out. Ground offers same-day too (cutoff 2 PM, 5 h access).
+  const replies = [
+    await call("POST", "/pickup/v1/pickups/availabilities", {
+      pickupAddress: { postalCode: SHIPPER.postalCode, countryCode: SHIPPER.countryCode },
+      pickupRequestType: [carrier === "FDXE" ? "SAME_DAY" : "FUTURE_DAY"],
+      carriers: [carrier],
+      countryRelationship: international ? "INTERNATIONAL" : "DOMESTIC",
+    }),
+  ];
   if (replies.every((r) => !r.ok)) return replies[0] as FedexError;
   const rows = replies.flatMap((r) => (r.ok && Array.isArray(r.json?.output?.options) ? r.json.output.options : []));
   const options: PickupOption[] = [];
@@ -519,6 +519,8 @@ export async function pickupAvailability(
       accessMinutes: Number.isFinite(mins) && mins > 0 ? mins : null,
       readyDefault: hms(o?.defaultReadyTime),
       latestDefault: hms(Array.isArray(o?.defaultLatestTimeOptions) ? o.defaultLatestTimeOptions[0] : o?.defaultLatestTimeOptions),
+      readyOptions: (Array.isArray(o?.readyTimeOptions) ? o.readyTimeOptions : []).map(hms).filter(Boolean) as string[],
+      latestOptions: (Array.isArray(o?.latestTimeOptions) ? o.latestTimeOptions : []).map(hms).filter(Boolean) as string[],
     });
   }
   options.sort((a, b) => a.date.localeCompare(b.date));
@@ -583,8 +585,3 @@ export async function cancelPickup(p: {
   return { ok: true, message: o.cancelConfirmationMessage ? String(o.cancelConfirmationMessage) : null };
 }
 
-/** TEMPORARY (pickup bring-up): raw POST, used only by the admin diag route. */
-export async function fedexDiagPost(path: string, body: unknown) {
-  const out = await call("POST", path, body);
-  return out.ok ? { ok: true as const, json: out.json } : out;
-}

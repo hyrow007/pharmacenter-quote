@@ -37,8 +37,9 @@ const W = {
     cancel: "Cancel pickup",
     cancelConfirm: "Cancel this pickup? If other boxes are on it, only this box is taken off.",
     cancelled: "Pickup cancelled.",
-    groundNote: "Ground pickups start the next business day. FedEx may charge a pickup fee.",
-    expressNote: "Express pickups can be today (before FedEx's cutoff) or the next business day. FedEx may charge a pickup fee.",
+    groundNote: "Times below are FedEx's own for our address. FedEx may charge a pickup fee.",
+    expressNote: "Times below are FedEx's own for our address. FedEx may charge a pickup fee.",
+    errAccess: "FedEx needs at least {m} min between ready and latest time.",
     fallback: "FedEx didn't return pickup times ({e}). You can still request one.",
     express: "FedEx Express",
     ground: "FedEx Ground",
@@ -64,8 +65,9 @@ const W = {
     cancel: "Cancelar recolección",
     cancelConfirm: "¿Cancelar esta recolección? Si hay otras cajas en ella, solo se quita esta caja.",
     cancelled: "Recolección cancelada.",
-    groundNote: "Las recolecciones Ground empiezan el siguiente día hábil. FedEx puede cobrar la recolección.",
-    expressNote: "Las recolecciones Express pueden ser hoy (antes de la hora límite de FedEx) o el siguiente día hábil. FedEx puede cobrar la recolección.",
+    groundNote: "Los horarios son los de FedEx para nuestra dirección. FedEx puede cobrar la recolección.",
+    expressNote: "Los horarios son los de FedEx para nuestra dirección. FedEx puede cobrar la recolección.",
+    errAccess: "FedEx necesita al menos {m} min entre la hora en que está listo y la hora límite.",
     fallback: "FedEx no devolvió horarios ({e}). Igual puede pedirla.",
     express: "FedEx Express",
     ground: "FedEx Ground",
@@ -81,6 +83,20 @@ const nice = (t: string, lang: Lang) => {
 };
 const niceDate = (d: string, lang: Lang) =>
   new Date(`${d}T12:00:00`).toLocaleDateString(lang === "es" ? "es-US" : "en-US", { weekday: "short", month: "short", day: "numeric" });
+
+const toMin = (t: string) => {
+  const [h, m] = t.split(":").map(Number);
+  return h * 60 + m;
+};
+/** The ready time to start with: FedEx's first option not already past (today), else its default. */
+function pickReady(o: { date: string; readyOptions?: string[]; readyDefault?: string | null }, today: string) {
+  const opts = (o.readyOptions ?? []).map(hm);
+  if (o.date === today) {
+    const soon = nowPlus30ET();
+    return opts.find((x) => x >= soon) ?? (opts.length ? opts[opts.length - 1] : soon);
+  }
+  return hm(o.readyDefault ?? opts[0] ?? "10:00:00");
+}
 
 function todayET() {
   return new Date().toLocaleDateString("en-CA", { timeZone: "America/New_York" });
@@ -132,11 +148,11 @@ export default function PickupPanel({
       const days = o.options.length
         ? o.options
         : o.carrier === "FDXE"
-          ? [{ date: today, sameDay: true, cutOff: null, accessMinutes: null, readyDefault: null, latestDefault: null }, { date: nextBusinessDay(today), sameDay: false, cutOff: null, accessMinutes: null, readyDefault: null, latestDefault: null }]
-          : [{ date: nextBusinessDay(today), sameDay: false, cutOff: null, accessMinutes: null, readyDefault: null, latestDefault: null }];
+          ? [{ date: today, sameDay: true, cutOff: null, accessMinutes: null, readyDefault: null, latestDefault: null, readyOptions: [] as string[], latestOptions: [] as string[] }, { date: nextBusinessDay(today), sameDay: false, cutOff: null, accessMinutes: null, readyDefault: null, latestDefault: null, readyOptions: [] as string[], latestOptions: [] as string[] }]
+          : [{ date: nextBusinessDay(today), sameDay: false, cutOff: null, accessMinutes: null, readyDefault: null, latestDefault: null, readyOptions: [] as string[], latestOptions: [] as string[] }];
       const first = days[0];
       setDate(first.date);
-      setReady(first.date === today ? nowPlus30ET() : hm(first.readyDefault ?? "10:00:00"));
+      setReady(pickReady(first, today));
       setClose(hm(first.latestDefault ?? "17:00:00"));
     });
     return () => {
@@ -151,6 +167,8 @@ export default function PickupPanel({
   const book = () => {
     setErr(null);
     if (close <= ready) return setErr(w.errTime);
+    const need = (opts?.ok && opts.options.find((d) => d.date === date)?.accessMinutes) || 0;
+    if (!(opts?.ok && opts.booked.some((p) => p.date === date)) && need && toMin(close) - toMin(ready) < need) return setErr(f(w.errAccess, { m: need }));
     start(async () => {
       const r = await requestPickup(labelId, { date, ready, close, remarks });
       if (!r.ok) return setErr(f(w.err, { e: `${r.error}${r.detail ? ` — ${r.detail}` : ""}` }));
@@ -196,8 +214,8 @@ export default function PickupPanel({
   const days = opts.options.length
     ? opts.options
     : opts.carrier === "FDXE"
-      ? [{ date: today, cutOff: null, accessMinutes: null }, { date: nextBusinessDay(today), cutOff: null, accessMinutes: null }]
-      : [{ date: nextBusinessDay(today), cutOff: null, accessMinutes: null }];
+      ? [{ date: today, cutOff: null, accessMinutes: null, readyOptions: [] as string[], latestOptions: [] as string[], readyDefault: null }, { date: nextBusinessDay(today), cutOff: null, accessMinutes: null, readyOptions: [] as string[], latestOptions: [] as string[], readyDefault: null }]
+      : [{ date: nextBusinessDay(today), cutOff: null, accessMinutes: null, readyOptions: [] as string[], latestOptions: [] as string[], readyDefault: null }];
   const chosen = days.find((d) => d.date === date) ?? days[0];
   const existing = opts.booked.find((p) => p.date === date);
 
@@ -216,8 +234,11 @@ export default function PickupPanel({
             value={date}
             onChange={(e) => {
               setDate(e.target.value);
-              if (e.target.value === today) setReady(nowPlus30ET());
-              else setReady(hm((days.find((d) => d.date === e.target.value) as { readyDefault?: string | null })?.readyDefault ?? "10:00:00"));
+              const d = days.find((x) => x.date === e.target.value);
+              if (d) {
+                setReady(pickReady(d, today));
+                if ((d as { latestDefault?: string | null }).latestDefault) setClose(hm((d as { latestDefault: string }).latestDefault));
+              }
             }}
           >
             {days.map((d) => (
@@ -232,11 +253,33 @@ export default function PickupPanel({
           <>
             <label style={field}>
               {w.ready}
-              <input style={input} type="time" step={900} value={ready} onChange={(e) => setReady(e.target.value)} />
+              {chosen.readyOptions.length ? (
+                <select style={input} value={ready} onChange={(e) => setReady(e.target.value)}>
+                  {chosen.readyOptions
+                    .map(hm)
+                    .filter((x) => chosen.date !== today || x >= nowPlus30ET() || x === ready)
+                    .map((x) => (
+                      <option key={x} value={x}>{nice(x, lang)}</option>
+                    ))}
+                </select>
+              ) : (
+                <input style={input} type="time" step={900} value={ready} onChange={(e) => setReady(e.target.value)} />
+              )}
             </label>
             <label style={field}>
               {w.latest}
-              <input style={input} type="time" step={900} value={close} onChange={(e) => setClose(e.target.value)} />
+              {chosen.latestOptions.length ? (
+                <select style={input} value={close} onChange={(e) => setClose(e.target.value)}>
+                  {chosen.latestOptions
+                    .map(hm)
+                    .filter((x) => !chosen.accessMinutes || toMin(x) - toMin(ready) >= chosen.accessMinutes || x === close)
+                    .map((x) => (
+                      <option key={x} value={x}>{nice(x, lang)}</option>
+                    ))}
+                </select>
+              ) : (
+                <input style={input} type="time" step={900} value={close} onChange={(e) => setClose(e.target.value)} />
+              )}
             </label>
             <label style={{ ...field, flex: "1 1 180px" }}>
               {w.note}
