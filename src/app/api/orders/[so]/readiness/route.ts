@@ -3,8 +3,9 @@ import { gate, cleanSo } from "../../_lib/gate";
 
 // POST /api/orders/<so>/readiness   { item, state }
 //
-// The five marks the Tuesday meeting sets by hand on each order: customer
-// materials, PharmaCenter materials, financial, quality, warehouse. Nothing
+// The six marks the Tuesday meeting sets by hand on each order: customer
+// materials, PharmaCenter materials, financial, quality, warehouse,
+// production. Nothing
 // infers them -- no system at PharmaCenter knows whether a deposit cleared or
 // quality is holding a lot, so the people in the room are the source.
 //
@@ -15,6 +16,13 @@ import { gate, cleanSo } from "../../_lib/gate";
 //
 // Writes go through the service-role client: so_readiness is readable by any
 // signed-in user but not writable by them, same as the assistant's tables.
+//
+// The note is PRESERVED when the request does not carry one. Clicking a mark
+// sends only { item, state }, and an upsert that wrote note: null there would
+// silently erase the reason somebody -- or the assistant -- had put on it.
+// Cycling quality from blocked to unmarked and back would have thrown away
+// "waiting on spec confirmation from the supplier", which is the single most
+// useful thing on the row. Send "note": "" (or null) to clear it deliberately.
 //
 // Response: { ok, item, state, set_at } or { ok, item, state: "unset" }.
 
@@ -28,6 +36,7 @@ const ITEMS = new Set([
   "financial",
   "quality",
   "warehouse",
+  "production",
 ]);
 const STATES = new Set(["ok", "blocked", "unset"]);
 
@@ -70,13 +79,27 @@ export async function POST(request: Request, { params }: Params) {
     return NextResponse.json({ ok: true, item, state: "unset" });
   }
 
+  // Absent note -> keep whatever is there. Present but empty -> clear it.
+  let note: string | null;
+  if (body.note === undefined) {
+    const { data: existing } = await g.supabase
+      .from("so_readiness")
+      .select("note")
+      .eq("so_number", so)
+      .eq("item", item)
+      .maybeSingle();
+    note = (existing as { note: string | null } | null)?.note ?? null;
+  } else {
+    note = typeof body.note === "string" && body.note.trim() ? body.note.trim() : null;
+  }
+
   const set_at = new Date().toISOString();
   const { error } = await g.admin.from("so_readiness").upsert(
     {
       so_number: so,
       item,
       state,
-      note: typeof body.note === "string" && body.note.trim() ? body.note.trim() : null,
+      note,
       set_by: g.email,
       set_by_name: g.name,
       set_at,
@@ -91,5 +114,5 @@ export async function POST(request: Request, { params }: Params) {
     );
   }
 
-  return NextResponse.json({ ok: true, item, state, set_at, by: g.name ?? g.email });
+  return NextResponse.json({ ok: true, item, state, note, set_at, by: g.name ?? g.email });
 }

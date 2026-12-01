@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 // The five marks the Tuesday meeting sets live on each sales order.
 //
@@ -22,7 +22,8 @@ export type ReadinessItem =
   | "materials_pc"
   | "financial"
   | "quality"
-  | "warehouse";
+  | "warehouse"
+  | "production";
 
 export type ReadinessMark = {
   item: ReadinessItem;
@@ -33,12 +34,16 @@ export type ReadinessMark = {
   set_at: string;
 };
 
+// Roughly the order an order moves through: both sides of the materials,
+// then money, then quality, then what is physically in the building, then
+// whether it is actually running.
 const ORDER: ReadinessItem[] = [
   "materials_ca",
   "materials_pc",
   "financial",
   "quality",
   "warehouse",
+  "production",
 ];
 
 // Past this, a mark is shown faded: older than the weekly cadence that
@@ -63,6 +68,30 @@ export default function ReadinessRow({
   );
   const [busy, setBusy] = useState<string | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
+
+  // Take the server's word for it when the page refreshes.
+  //
+  // These marks can change from two places: a click here, and the assistant's
+  // set_readiness tool. After the assistant writes one, SoChat calls
+  // router.refresh(), the server re-renders and hands this component a new
+  // `initial` -- but a useState INITIALIZER only runs on mount, so without
+  // this the row kept showing the state it was born with. The reason the
+  // assistant had just written never appeared, and the row still named
+  // whoever set the mark before. It looked like the assistant had claimed a
+  // change it never made; it had made it, and this component was not
+  // listening.
+  //
+  // Skipped while one of our own writes is in flight, so a refresh landing
+  // mid-click cannot stomp the optimistic mark; `busy` is in the deps, so the
+  // sync happens as soon as that write settles.
+  const signature = JSON.stringify(initial);
+  const appliedSignature = useRef(signature);
+  useEffect(() => {
+    if (busy) return;
+    if (appliedSignature.current === signature) return;
+    appliedSignature.current = signature;
+    setMarks(Object.fromEntries(initial.map((m) => [m.item, m])));
+  }, [signature, initial, busy]);
 
   function next(state: State): State {
     return state === "unset" ? "ok" : state === "ok" ? "blocked" : "unset";
@@ -105,6 +134,7 @@ export default function ReadinessRow({
         ok?: boolean;
         set_at?: string;
         by?: string;
+        note?: string | null;
       };
       if (!res.ok || !j.ok) throw new Error("write failed");
       if (want !== "unset" && j.set_at) {
@@ -113,7 +143,9 @@ export default function ReadinessRow({
           [item]: {
             item,
             state: want,
-            note: before?.note ?? null,
+            // The route echoes the note it kept, so a click that was only
+            // meant to change the mark cannot drop the reason off the row.
+            note: j.note !== undefined ? j.note : (before?.note ?? null),
             set_by: j.by ?? "",
             set_by_name: j.by ?? null,
             set_at: j.set_at as string,

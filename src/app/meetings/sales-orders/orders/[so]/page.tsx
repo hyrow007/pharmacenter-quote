@@ -558,6 +558,7 @@ export default async function SalesOrderDetailPage({
                 financial: t("readyFinancial"),
                 quality: t("readyQuality"),
                 warehouse: t("readyWarehouse"),
+                production: t("readyProduction"),
               } as Record<ReadinessItem, string>
             }
             hint={{
