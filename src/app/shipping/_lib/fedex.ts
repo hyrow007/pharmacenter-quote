@@ -76,7 +76,15 @@ async function call(method: "POST" | "PUT", path: string, body: unknown): Promis
   const json = await res.json().catch(() => ({}));
   if (!res.ok) {
     const errs = Array.isArray(json?.errors) ? json.errors : [];
-    const detail = errs.map((e: any) => `${e.code ?? ""} ${e.message ?? ""}`.trim()).join("; ");
+    // 422s name the offending field in parameterList; keep it so the error says which.
+    const detail = errs
+      .map((e: any) => {
+        const params = Array.isArray(e.parameterList)
+          ? e.parameterList.map((x: any) => `${x?.key ?? ""}${x?.value != null ? `=${x.value}` : ""}`).filter(Boolean).join(",")
+          : "";
+        return `${e.code ?? ""} ${e.message ?? ""}${params ? ` [${params}]` : ""}`.trim();
+      })
+      .join("; ");
     return { ok: false, error: `fedex_${res.status}`, detail: detail.slice(0, 500) || undefined };
   }
   return { ok: true, json };
@@ -480,17 +488,22 @@ export async function pickupAvailability(
 ): Promise<{ ok: true; options: PickupOption[] } | FedexError> {
   const c = creds();
   if (!c) return { ok: false, error: "fedex_not_configured" };
-  const out = await call("POST", "/pickup/v1/pickups/availabilities", {
-    associatedAccountNumber: { value: c.account },
-    pickupAddress: pickupAddress(),
-    dispatchDate: todayET(),
-    pickupRequestType: carrier === "FDXE" ? ["SAME_DAY", "FUTURE_DAY"] : ["FUTURE_DAY"],
-    numberOfBusinessDays: carrier === "FDXE" ? 1 : 5,
-    carriers: [carrier],
-    countryRelationship: international ? "INTERNATIONAL" : "DOMESTIC",
-  });
-  if (!out.ok) return out;
-  const rows = Array.isArray(out.json?.output?.options) ? out.json.output.options : [];
+  // Shaped like FedEx's own examples: the ZIP and country only, one request
+  // type per call (Express asks twice: today and the next business day).
+  const types = carrier === "FDXE" ? (["SAME_DAY", "FUTURE_DAY"] as const) : (["FUTURE_DAY"] as const);
+  const replies = await Promise.all(
+    types.map((type) =>
+      call("POST", "/pickup/v1/pickups/availabilities", {
+        associatedAccountNumber: { value: c.account },
+        pickupAddress: { postalCode: SHIPPER.postalCode, countryCode: SHIPPER.countryCode },
+        pickupRequestType: [type],
+        carriers: [carrier],
+        countryRelationship: international ? "INTERNATIONAL" : "DOMESTIC",
+      }),
+    ),
+  );
+  if (replies.every((r) => !r.ok)) return replies[0] as FedexError;
+  const rows = replies.flatMap((r) => (r.ok && Array.isArray(r.json?.output?.options) ? r.json.output.options : []));
   const options: PickupOption[] = [];
   for (const o of rows) {
     if (o?.available === false || o?.available === "false") continue;
