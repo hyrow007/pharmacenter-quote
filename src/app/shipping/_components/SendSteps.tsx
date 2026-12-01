@@ -53,11 +53,11 @@ export default function SendSteps({ lang, international, signature, recipientPay
   steps.push(
     ground
       ? es
-        ? "Entréguelo en un local de FedEx o al recolector de FedEx Ground. Si se hizo en fin de semana, la fecha de envío es el lunes."
-        : "Drop it at a FedEx location or hand it to the FedEx Ground pickup. Made on a weekend? Its ship date is Monday."
+        ? "Entréguelo en un local de FedEx, o use Pedir recolección para que FedEx Ground venga a buscarlo (siguiente día hábil o después). Si se hizo en fin de semana, la fecha de envío es el lunes."
+        : "Drop it at a FedEx location, or use Request pickup to have FedEx Ground come get it (next business day or later). Made on a weekend? Its ship date is Monday."
       : es
-        ? "Entréguelo hoy en un local de FedEx o al recolector de FedEx Express, antes de la hora límite."
-        : "Drop it at a FedEx location or hand it to the FedEx Express pickup today, before the cutoff.",
+        ? "Entréguelo hoy en un local de FedEx, o use Pedir recolección para que FedEx Express venga a buscarlo — pídala antes de la hora límite de FedEx."
+        : "Drop it at a FedEx location today, or use Request pickup to have FedEx Express come get it — book it before FedEx's cutoff.",
   );
   if (signature) steps.push(es ? "Requiere firma: avise al destinatario que alguien debe recibirlo." : "Signature required: let the recipient know someone has to be there to sign.");
   if (recipientPays) steps.push(es ? "Lo paga el destinatario con su cuenta FedEx." : "Billed to the recipient's FedEx account.");

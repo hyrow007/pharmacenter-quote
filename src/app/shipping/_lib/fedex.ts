@@ -427,3 +427,145 @@ export async function cancelShipment(trackingNumber: string): Promise<{ ok: true
     message: o.message ? String(o.message) : null,
   };
 }
+
+// ---------------------------------------------------------------- pickup
+//
+// Pickup API v1 (developer.fedex.com Pickup-Resource.json, read 2026-12-01):
+// POST /pickup/v1/pickups/availabilities, POST /pickup/v1/pickups,
+// PUT /pickup/v1/pickups/cancel. Times are LOCAL to the pickup ZIP, no zone:
+// readyDateTimestamp "YYYY-MM-DDTHH:MM:SS", customerCloseTime "HH:MM:SS".
+// Express and Ground are separate pickups (carrierCode FDXE / FDXG). Express:
+// today or the next business day. Ground: the next business day onward,
+// cancellable only 24 h after booking. FedEx asks for one pickup per carrier
+// per day, so the app reuses one already booked (see pickupActions.ts).
+
+export type PickupCarrier = "FDXE" | "FDXG";
+
+export function pickupCarrier(serviceType: string | null | undefined): PickupCarrier {
+  return /GROUND|HOME_DELIVERY/.test(serviceType ?? "") ? "FDXG" : "FDXE";
+}
+
+export type PickupOption = {
+  date: string; // YYYY-MM-DD
+  sameDay: boolean;
+  cutOff: string | null; // latest ready time FedEx accepts, HH:MM:SS
+  accessMinutes: number | null; // the driver needs this long between ready and close
+  readyDefault: string | null;
+  latestDefault: string | null;
+};
+
+function pickupAddress() {
+  return {
+    streetLines: SHIPPER.streetLines.map((l) => ascii(l)),
+    city: SHIPPER.city,
+    stateOrProvinceCode: SHIPPER.stateProvince,
+    postalCode: SHIPPER.postalCode,
+    countryCode: SHIPPER.countryCode,
+  };
+}
+
+/** Today in Davie (YYYY-MM-DD). */
+export function todayET(now = new Date()): string {
+  return now.toLocaleDateString("en-CA", { timeZone: "America/New_York" });
+}
+
+const hms = (v: unknown): string | null => {
+  const m = /^(\d{1,2}):(\d{2})(?::(\d{2}))?/.exec(String(v ?? ""));
+  return m ? `${m[1].padStart(2, "0")}:${m[2]}:${m[3] ?? "00"}` : null;
+};
+
+export async function pickupAvailability(
+  carrier: PickupCarrier,
+  international: boolean,
+): Promise<{ ok: true; options: PickupOption[] } | FedexError> {
+  const c = creds();
+  if (!c) return { ok: false, error: "fedex_not_configured" };
+  const out = await call("POST", "/pickup/v1/pickups/availabilities", {
+    associatedAccountNumber: { value: c.account },
+    pickupAddress: pickupAddress(),
+    dispatchDate: todayET(),
+    pickupRequestType: carrier === "FDXE" ? ["SAME_DAY", "FUTURE_DAY"] : ["FUTURE_DAY"],
+    numberOfBusinessDays: carrier === "FDXE" ? 1 : 5,
+    carriers: [carrier],
+    countryRelationship: international ? "INTERNATIONAL" : "DOMESTIC",
+  });
+  if (!out.ok) return out;
+  const rows = Array.isArray(out.json?.output?.options) ? out.json.output.options : [];
+  const options: PickupOption[] = [];
+  for (const o of rows) {
+    if (o?.available === false || o?.available === "false") continue;
+    if (o?.carrier && o.carrier !== carrier) continue;
+    const date = String(o?.pickupDate ?? "").slice(0, 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || options.some((x) => x.date === date)) continue;
+    const at = o?.accessTime ?? {};
+    const mins = Number(at.hours ?? 0) * 60 + Number(at.minutes ?? 0);
+    options.push({
+      date,
+      sameDay: o?.scheduleDay === "SAME_DAY" || date === todayET(),
+      cutOff: hms(o?.cutOffTime),
+      accessMinutes: Number.isFinite(mins) && mins > 0 ? mins : null,
+      readyDefault: hms(o?.defaultReadyTime),
+      latestDefault: hms(Array.isArray(o?.defaultLatestTimeOptions) ? o.defaultLatestTimeOptions[0] : o?.defaultLatestTimeOptions),
+    });
+  }
+  options.sort((a, b) => a.date.localeCompare(b.date));
+  return { ok: true, options };
+}
+
+export async function createPickup(p: {
+  carrier: PickupCarrier;
+  date: string;
+  readyTime: string; // HH:MM:SS local
+  closeTime: string; // HH:MM:SS local
+  packageCount: number;
+  weightLb: number;
+  international: boolean;
+  contactName: string;
+  remarks: string | null;
+}): Promise<{ ok: true; code: string; location: string | null } | FedexError> {
+  const c = creds();
+  if (!c) return { ok: false, error: "fedex_not_configured" };
+  const out = await call("POST", "/pickup/v1/pickups", {
+    associatedAccountNumber: { value: c.account },
+    originDetail: {
+      pickupLocation: {
+        contact: { companyName: SHIPPER.company, personName: ascii(p.contactName).slice(0, 35) || SHIPPER.contactName, phoneNumber: SHIPPER.phone },
+        address: pickupAddress(),
+      },
+      readyDateTimestamp: `${p.date}T${p.readyTime}`,
+      customerCloseTime: p.closeTime,
+      pickupDateType: p.date === todayET() ? "SAME_DAY" : "FUTURE_DAY",
+      packageLocation: "FRONT",
+    },
+    totalWeight: { units: "LB", value: Math.max(1, Math.ceil(p.weightLb)) },
+    packageCount: Math.max(1, p.packageCount),
+    carrierCode: p.carrier,
+    countryRelationships: p.international ? "INTERNATIONAL" : "DOMESTIC",
+    ...(p.remarks ? { remarks: ascii(p.remarks).slice(0, 60) } : {}),
+  });
+  if (!out.ok) return out;
+  const o = out.json?.output ?? {};
+  const code = o.pickupConfirmationCode ? String(o.pickupConfirmationCode) : "";
+  if (!code) return { ok: false, error: "fedex_unexpected_response", detail: JSON.stringify(out.json).slice(0, 500) };
+  return { ok: true, code, location: o.location ? String(o.location) : null };
+}
+
+export async function cancelPickup(p: {
+  carrier: PickupCarrier;
+  code: string;
+  date: string;
+  location: string | null;
+}): Promise<{ ok: true; message: string | null } | FedexError> {
+  const c = creds();
+  if (!c) return { ok: false, error: "fedex_not_configured" };
+  const out = await call("PUT", "/pickup/v1/pickups/cancel", {
+    associatedAccountNumber: { value: c.account },
+    pickupConfirmationCode: p.code,
+    carrierCode: p.carrier,
+    scheduledDate: p.date,
+    ...(p.carrier === "FDXE" && p.location ? { location: p.location } : {}),
+  });
+  if (!out.ok) return out;
+  const o = out.json?.output ?? {};
+  return { ok: true, message: o.cancelConfirmationMessage ? String(o.cancelConfirmationMessage) : null };
+}

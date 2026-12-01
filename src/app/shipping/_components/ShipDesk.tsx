@@ -7,6 +7,7 @@ import { APPROVAL_THRESHOLD_USD, type Draft } from "../_lib/draft";
 import { CUSTOMS_ITEMS } from "../_lib/customs";
 import { submitShipment, type ActionResult } from "../actions";
 import SendSteps from "./SendSteps";
+import PickupPanel from "./PickupPanel";
 import s from "../shipping.module.css";
 
 // The assistant and the label it fills in. The conversation lives in this tab
@@ -315,6 +316,7 @@ export default function ShipDesk({ lang }: { lang: Lang }) {
                   recipientPays={draft?.payer === "recipient"}
                   service={draft?.serviceType}
                 />
+                <PickupPanel lang={lang} labelId={result.id} />
               </div>
             ) : result.status === "pending_approval" ? (
               <p className={s.success}>{t("pendingMade", { cost: money(result.cost) })}</p>

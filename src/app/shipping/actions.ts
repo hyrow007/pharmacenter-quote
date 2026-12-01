@@ -12,7 +12,8 @@ import { revalidatePath } from "next/cache";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { shipGate } from "./_lib/gate";
 import { checkDraft, APPROVAL_THRESHOLD_USD, isInternational, type Draft, type DraftRecipient } from "./_lib/draft";
-import { validateAddress, getRates, createShipment, cancelShipment, fedexConfigured, ENVIRONMENT, LIVE } from "./_lib/fedex";
+import { validateAddress, getRates, createShipment, cancelShipment, cancelPickup, fedexConfigured, ENVIRONMENT, LIVE } from "./_lib/fedex";
+import type { PickupInfo } from "./pickupActions";
 import type { Customs } from "./_lib/customs";
 
 const BUCKET = "shipping-labels";
@@ -395,6 +396,25 @@ export async function voidShipment(id: string): Promise<ActionResult> {
     .eq("status", "created")
     .select("id");
   if (error || !data?.length) return { ok: false, error: "voided_at_fedex_but_db_failed", detail: error?.message };
+  await dropPickupOfVoided(g.service, id, g.email);
   revalidatePath("/shipping");
   return { ok: true, status: "voided", id };
+}
+
+// A voided label leaves its FedEx pickup. If no other live box is on that
+// pickup, it is cancelled at FedEx too. Best effort: the void already stands.
+async function dropPickupOfVoided(service: SupabaseClient, id: string, email: string) {
+  const { data } = await service.from("shipping_labels").select("pickup").eq("id", id).maybeSingle();
+  const p = (data as { pickup: PickupInfo | null } | null)?.pickup;
+  if (!p || p.cancelledAt) return;
+  const { data: others } = await service
+    .from("shipping_labels")
+    .select("pickup")
+    .eq("status", "created")
+    .neq("id", id)
+    .eq("pickup->>code", p.code)
+    .limit(50);
+  const stillUsing = ((others ?? []) as { pickup: PickupInfo | null }[]).some((o) => o.pickup && !o.pickup.cancelledAt);
+  if (!stillUsing) await cancelPickup({ carrier: p.carrier, code: p.code, date: p.date, location: p.location }).catch(() => null);
+  await service.from("shipping_labels").update({ pickup: { ...p, cancelledAt: new Date().toISOString(), cancelledBy: email } }).eq("id", id);
 }

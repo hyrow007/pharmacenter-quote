@@ -7,6 +7,8 @@ import { approveShipment, rejectShipment, voidShipment, type ActionResult } from
 import s from "../shipping.module.css";
 import SendSteps from "./SendSteps";
 import TrackingCell from "./TrackingCell";
+import PickupPanel from "./PickupPanel";
+import type { PickupInfo } from "../pickupActions";
 
 // Waiting for approval (admins act; everyone sees) and the recent label log,
 // with reprint and void. Every button calls a server action that re-checks
@@ -35,6 +37,7 @@ export type LabelListRow = {
   signature_required?: boolean;
   payer?: string | null;
   fedex_error: { error?: string; detail?: string | null; invoice?: string } | null;
+  pickup?: PickupInfo | null;
 };
 
 // A shipment made on fedex.com and imported from Ship Manager's report:
@@ -97,6 +100,7 @@ export default function LabelTables({
   const t = makeST(lang);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [howId, setHowId] = useState<string | null>(null);
+  const [pickId, setPickId] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const [, start] = useTransition();
 
@@ -321,6 +325,14 @@ export default function LabelTables({
                         <div className={s.muted}>{t("invoiceAppMade")}</div>
                       ) : null}
                       {r.status === "rejected" && r.decision_note ? <div className={s.muted}>{r.decision_note}</div> : null}
+                      {r.status === "created" && r.pickup && !r.pickup.cancelledAt ? (
+                        <div className={s.muted}>
+                          {t("pickupOn", {
+                            date: new Date(`${r.pickup.date}T12:00:00`).toLocaleDateString(lang === "es" ? "es-US" : "en-US", { month: "short", day: "numeric" }),
+                            code: r.pickup.code,
+                          })}
+                        </div>
+                      ) : null}
                     </td>
                     <td className={s.mono}>
                       {r.tracking_number ? (
@@ -355,6 +367,11 @@ export default function LabelTables({
                           {t("howToSend")}
                         </button>
                       ) : null}
+                      {r.status === "created" && r.environment === "live" && (admin || r.requested_by === me) ? (
+                        <button type="button" className={s.ghostSm} onClick={() => setPickId(pickId === r.id ? null : r.id)}>
+                          {t("pickupBtn")}
+                        </button>
+                      ) : null}
                       {r.status === "created" && (admin || r.requested_by === me) ? (
                         <button
                           type="button"
@@ -369,6 +386,13 @@ export default function LabelTables({
                       ) : null}
                     </td>
                   </tr>
+                  {pickId === r.id ? (
+                    <tr>
+                      <td colSpan={9}>
+                        <PickupPanel lang={lang} labelId={r.id} pickup={r.pickup ?? null} />
+                      </td>
+                    </tr>
+                  ) : null}
                   {howId === r.id ? (
                     <tr>
                       <td colSpan={9}>
