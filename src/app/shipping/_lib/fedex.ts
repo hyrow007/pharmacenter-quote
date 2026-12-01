@@ -582,3 +582,9 @@ export async function cancelPickup(p: {
   const o = out.json?.output ?? {};
   return { ok: true, message: o.cancelConfirmationMessage ? String(o.cancelConfirmationMessage) : null };
 }
+
+/** TEMPORARY (pickup bring-up): raw POST, used only by the admin diag route. */
+export async function fedexDiagPost(path: string, body: unknown) {
+  const out = await call("POST", path, body);
+  return out.ok ? { ok: true as const, json: out.json } : out;
+}
