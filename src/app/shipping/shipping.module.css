@@ -91,8 +91,11 @@
 .table td { padding: 8px; border-bottom: 1px solid var(--stone-2); vertical-align: top; }
 .num { text-align: right; font-family: "IBM Plex Mono", ui-monospace, monospace; white-space: nowrap; }
 .mono { font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 13px; white-space: nowrap; }
-.actions { white-space: nowrap; text-align: right; }
-.actions > * + * { margin-left: 6px; }
+/* Row buttons wrap onto a second line instead of running off the table's
+   right edge (a created label has up to six: PDF, Invoice, Track, How to send,
+   Pickup, Void). */
+.actions { text-align: right; width: 1%; min-width: 290px; }
+.actions > * { display: inline-block; margin: 0 0 6px 6px; white-space: nowrap; }
 .dim { opacity: 0.55; }
 .srcTag { display: inline-block; font-size: 11px; font-weight: 700; color: #4d148c; background: #efe7f8; border-radius: 4px; padding: 0 5px; margin-left: 4px; }
 .testTag { display: inline-block; font-size: 11px; font-weight: 700; color: #8a5a00; background: #fff4d6; border-radius: 4px; padding: 0 5px; margin-left: 4px; }
