@@ -238,3 +238,13 @@ section.card + section.card { margin-top: 20px; }
 .trendLegend i { display: inline-block; width: 14px; height: 3px; border-radius: 2px; }
 .trendSvg { width: 100%; height: auto; display: block; background: var(--paper); border: 1px solid var(--stone); border-radius: 10px; }
 .trendAxis { font-size: 11px; fill: var(--ink-3); }
+
+/* Legend toggles on the trend chart (2026-12-04). The checkbox is hidden; the
+   label is the button. :has() hides the matching line and its dots. */
+.trendToggle { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; user-select: none; padding: 2px 4px; border-radius: 4px; }
+.trendToggle:hover { background: var(--stone-2); }
+.trendToggle input { position: absolute; opacity: 0; width: 1px; height: 1px; pointer-events: none; }
+.trendToggle:has(input:focus-visible) { outline: 2px solid var(--teal-700); outline-offset: 1px; }
+.trendToggle:has(input:not(:checked)) { opacity: 0.4; text-decoration: line-through; }
+.trend:has(input[data-series="0"]:not(:checked)) [data-series="0"]:not(input),
+.trend:has(input[data-series="1"]:not(:checked)) [data-series="1"]:not(input) { display: none; }

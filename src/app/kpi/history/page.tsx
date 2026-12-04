@@ -1,7 +1,7 @@
 import AppHeader from "../../_components/AppHeader";
 import { ESTIMATE_FROM, estimateSeries, loadHistoricOrders, openOn } from "@/app/orders/_lib/openHistory";
 import LineChart from "../_components/LineChart";
-import { fmtDay, fmtMonth, fmtUsd, fmtUsdCompact, kpiPage, one } from "../_lib/pageCtx";
+import { fmtDay, fmtMonth, fmtUsd, kpiPage, one } from "../_lib/pageCtx";
 import { plantToday } from "../_lib/run";
 import s from "../kpi.module.css";
 
@@ -85,7 +85,9 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
               { name: t("legendSaved"), color: "var(--teal-700)", values: saved, dots: days.length <= 60 },
               { name: t("legendEstimated"), color: "var(--teal-500)", values: estimated, dashed: true, dots: false },
             ]}
-            format={(n) => fmtUsdCompact(n, lang)}
+            format="usdCompact"
+            lang={lang}
+            toggleHint={t("toggleHint")}
             ariaLabel={t("chartValue")}
             highlight={days.indexOf(day)}
           />

@@ -2,8 +2,8 @@ import AppHeader from "../../_components/AppHeader";
 import { addMonths, firstDay, loadFirstOrdered, loadFulfilled, loadHistory, monthEnd, newCustomers, salesByCustomer, type GroupTotals, type NewCustomer } from "@/app/orders/_lib/revenue";
 import type { Lang } from "@/lib/i18n/dict";
 import type { KT } from "../_lib/i18n";
-import LineChart, { PALETTE } from "../_components/LineChart";
-import { fmtDay, fmtMonth, fmtPct, fmtUsd, fmtUsdCompact, kpiPage, one } from "../_lib/pageCtx";
+import CustomerChart from "../_components/CustomerChart";
+import { fmtDay, fmtMonth, fmtPct, fmtUsd, kpiPage, one } from "../_lib/pageCtx";
 import { plantToday } from "../_lib/run";
 import s from "../kpi.module.css";
 
@@ -43,22 +43,9 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
   const sales = rows ? salesByCustomer(rows, from, to, { includeHouse }) : null;
   const nc = rows ? newCustomers(rows, from, to, lookback, { includeHouse, firstOrdered, history }) : null;
 
-  // Chart: top N customers + everyone else, one line per month.
   const months = sales?.months ?? [];
-  const shown = (sales?.customers ?? []).slice(0, top);
-  const rest = (sales?.customers ?? []).slice(top);
-  const series = shown.map((c, i) => ({
-    name: c.name,
-    color: PALETTE[i % PALETTE.length],
-    values: months.map((m) => c.byMonth.get(m) ?? 0),
-  }));
-  if (rest.length > 0) {
-    series.push({
-      name: t("everyoneElse"),
-      color: PALETTE[8],
-      values: months.map((m) => rest.reduce((a, c) => a + (c.byMonth.get(m) ?? 0), 0)),
-    });
-  }
+  const showParam = one(sp.show);
+  const initialShow = showParam ? showParam.split(",").map((k) => k.trim()).filter(Boolean) : null;
   const monthOptions: string[] = [];
   if (first) for (let m = first.slice(0, 7); m <= thisMonth; m = addMonths(`${m}-01`, 1).slice(0, 7)) monthOptions.push(m);
   const clipped = first && from < first;
@@ -102,6 +89,7 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
               <input type="checkbox" name="house" value="1" defaultChecked={includeHouse} />
               {t("includeHouse")}
             </label>
+            {showParam ? <input type="hidden" name="show" value={showParam} /> : null}
             <button type="submit" className={s.btn}>{t("apply")}</button>
           </form>
 
@@ -117,50 +105,37 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
               </div>
 
               <h2 className={s.h2}>{t("monthlyChart")}</h2>
-              <LineChart
+              <CustomerChart
+                lang={lang}
                 labels={months.map((m) => fmtMonth(m, lang))}
                 tickLabels={months.map((m, i) => fmtMonth(m, lang, i === 0 || m.endsWith("-01")))}
-                series={series}
-                format={(n) => fmtUsdCompact(n, lang)}
-                ariaLabel={t("monthlyChart")}
+                customers={sales.customers.map((c) => ({
+                  key: c.key,
+                  name: c.name,
+                  revenue: c.revenue,
+                  share: c.share,
+                  orders: c.orders,
+                  byMonth: months.map((m) => c.byMonth.get(m) ?? 0),
+                }))}
+                top={top}
+                initialShow={initialShow}
+                total={sales.total}
+                text={{
+                  chartLabel: t("monthlyChart"),
+                  everyoneElse: t("everyoneElse"),
+                  colRank: t("colRank"),
+                  colCustomer: t("colCustomer"),
+                  colRevenue: t("colRevenue"),
+                  colShare: t("colShare"),
+                  colOrders: t("colOrders"),
+                  total: t("total"),
+                  showLabel: t("showOnChart"),
+                  resetTop: t("resetTop"),
+                  clearAll: t("clearAll"),
+                  selectedN: t("selectedN"),
+                  toggleHint: t("toggleHint"),
+                }}
               />
-
-              <div className={s.tableWrap}>
-                <table className={s.table}>
-                  <thead>
-                    <tr>
-                      <th className={s.num}>{t("colRank")}</th>
-                      <th>{t("colCustomer")}</th>
-                      <th className={s.num}>{t("colRevenue")}</th>
-                      <th className={s.num}>{t("colShare")}</th>
-                      <th className={s.num}>{t("colOrders")}</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {sales.customers.map((c, i) => (
-                      <tr key={c.key}>
-                        <td className={s.num}>{i + 1}</td>
-                        <td>
-                          {i < top ? <span className={s.swatch} style={{ background: PALETTE[i % PALETTE.length] }} /> : null}
-                          {c.name}
-                        </td>
-                        <td className={s.num}>{fmtUsd(c.revenue, lang)}</td>
-                        <td className={s.num}>{fmtPct(c.share, lang)}</td>
-                        <td className={s.num}>{c.orders}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                  <tfoot>
-                    <tr>
-                      <td />
-                      <td>{t("total")}</td>
-                      <td className={s.num}>{fmtUsd(sales.total, lang)}</td>
-                      <td className={s.num}>{fmtPct(1, lang, 0)}</td>
-                      <td className={s.num}>{sales.customers.reduce((a, c) => a + c.orders, 0)}</td>
-                    </tr>
-                  </tfoot>
-                </table>
-              </div>
             </>
           )}
 

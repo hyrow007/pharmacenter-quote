@@ -111,3 +111,14 @@
 .h2 { font-family: var(--serif); font-size: 26px; font-weight: 600; color: var(--teal-900); margin: 26px 0 8px; }
 .ok { color: var(--sage-700); font-weight: 700; font-size: 14px; }
 .err { color: #8a3b1b; font-weight: 700; font-size: 14px; }
+
+/* Legend entries are toggles (2026-12-04) */
+.legendBtn { display: inline-flex; align-items: center; gap: 0; font: inherit; font-size: 13px; color: var(--ink-2); background: none; border: 0; padding: 2px 4px; border-radius: 4px; cursor: pointer; }
+.legendBtn:hover { background: var(--stone-2); }
+.legendBtn:focus-visible { outline: 2px solid var(--teal-700); outline-offset: 1px; }
+.legendOff { opacity: 0.4; text-decoration: line-through; }
+.pickBar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; font-size: 13px; color: var(--ink-2); margin: -8px 0 10px; }
+.linkBtn { font: inherit; font-size: 13px; font-weight: 700; color: var(--teal-700); background: none; border: 0; padding: 0; cursor: pointer; }
+.linkBtn:hover { text-decoration: underline; }
+.table td.pick { width: 28px; padding-right: 0; }
+.table td.pick input { width: auto; cursor: pointer; }

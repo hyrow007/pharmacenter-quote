@@ -81,12 +81,17 @@ export default function TrendChart({ byDay, lang }: { byDay: Map<string, Rollup>
           {t("trendHeading")}
           {weekly ? <span className={s.hint}> · {t("trendWeekly")}</span> : null}
         </h3>
+        {/* Each legend entry hides/shows its line (KPI, 2026-12-04: every
+            multi-line chart lets you pick its lines). Pure CSS -- a checkbox
+            plus :has() in yields.module.css -- so this stays a server
+            component. The scale does not change when a line is hidden. */}
         <div className={s.trendLegend}>
-          {series.map((se) => (
-            <span key={se.name}>
+          {series.map((se, i) => (
+            <label key={se.name} className={s.trendToggle} title={t("trendToggleHint")}>
+              <input type="checkbox" defaultChecked data-series={i} />
               <i style={{ background: se.color }} />
               {se.name}
-            </span>
+            </label>
           ))}
         </div>
       </div>
@@ -107,11 +112,11 @@ export default function TrendChart({ byDay, lang }: { byDay: Map<string, Rollup>
           ) : null,
         )}
         {series.map((se) => (
-          <path key={se.name} d={path(se.f)} fill="none" stroke={se.color} strokeWidth={2.25} strokeLinejoin="round" strokeLinecap="round" />
+          <path key={se.name} data-series={series.indexOf(se)} d={path(se.f)} fill="none" stroke={se.color} strokeWidth={2.25} strokeLinejoin="round" strokeLinecap="round" />
         ))}
         {series.map((se) =>
           points.map((p, i) => (
-            <circle key={se.name + p.key} cx={x(i)} cy={y(se.f(p))} r={dotR} fill="var(--paper)" stroke={se.color} strokeWidth={2}>
+            <circle key={se.name + p.key} data-series={series.indexOf(se)} cx={x(i)} cy={y(se.f(p))} r={dotR} fill="var(--paper)" stroke={se.color} strokeWidth={2}>
               <title>{`${p.label}\n${t("kRevenue")}: ${fmtMoney(p.revenue, lang)}\n${t("colGross")}: ${fmtMoney(p.gross, lang)}`}</title>
             </circle>
           )),
