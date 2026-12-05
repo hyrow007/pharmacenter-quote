@@ -1,7 +1,7 @@
 import AppHeader from "../../_components/AppHeader";
 import { ESTIMATE_FROM, estimateSeries, loadHistoricOrders, openOn } from "@/app/orders/_lib/openHistory";
 import LineChart from "../_components/LineChart";
-import { fmtDay, fmtMonth, fmtUsd, kpiPage, one } from "../_lib/pageCtx";
+import { fmtDay, fmtMonth, fmtPct, fmtUsd, kpiPage, one } from "../_lib/pageCtx";
 import { plantToday } from "../_lib/run";
 import s from "../kpi.module.css";
 
@@ -120,9 +120,20 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
                   <p className={s.statLabel}>{t("topCustomers")}</p>
                   <div className={s.tableWrap}>
                     <table className={s.table}>
+                      <thead>
+                        <tr>
+                          <th>{t("colCustomer")}</th>
+                          <th className={s.num}>{t("colValue")}</th>
+                          <th className={s.num}>{t("colShareOpen")}</th>
+                        </tr>
+                      </thead>
                       <tbody>
                         {top.map(([c, v]) => (
-                          <tr key={c}><td>{c}</td><td className={s.num}>{fmtUsd(v, lang)}</td></tr>
+                          <tr key={c}>
+                            <td>{c}</td>
+                            <td className={s.num}>{fmtUsd(v, lang)}</td>
+                            <td className={s.num}>{value ? fmtPct(v / value, lang) : "—"}</td>
+                          </tr>
                         ))}
                       </tbody>
                     </table>
