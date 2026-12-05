@@ -98,14 +98,19 @@ export default function CustomerChart({
   const others = customers.filter((c) => !pickedSet.has(c.key));
 
   const series = shownRows.map((c) => ({ name: c.name, color: colorOf.get(c.key)!, values: c.byMonth }));
-  if (others.length > 0) {
+  if (others.length > 0 && picked.length > 0) {
     series.push({
       name: text.everyoneElse,
       color: OTHERS_COLOR,
       values: labels.map((_, m) => others.reduce((a, c) => a + (c.byMonth[m] ?? 0), 0)),
     });
   }
-  const visible = series.map((_, i) => (i < shownRows.length ? true : showOthers));
+  // "Everyone else" is the customers NOT ticked. With nobody ticked it would be
+  // every customer's total -- a line that looks like it belongs to no one
+  // (user, 2026-12-05: "the phantom line"). So it only shows beside at least
+  // one ticked customer.
+  const othersOn = showOthers && picked.length > 0;
+  const visible = series.map((_, i) => (i < shownRows.length ? true : othersOn));
   const onToggle = (i: number) => {
     if (i < shownRows.length) flip(shownRows[i].key);
     else setShowOthers((v) => !v);
@@ -132,12 +137,12 @@ export default function CustomerChart({
         <button type="button" className={s.linkBtn} onClick={() => { update([]); setShowOthers(false); }}>{text.clearAll}</button>
         {others.length > 0 ? (
           <label className={s.check} style={{ minHeight: 0 }}>
-            <input type="checkbox" checked={showOthers} onChange={() => setShowOthers((v) => !v)} />
+            <input type="checkbox" checked={othersOn} disabled={picked.length === 0} onChange={() => setShowOthers((v) => !v)} />
             {text.showOthers}
           </label>
         ) : null}
       </div>
-      {picked.length === 0 && !showOthers ? <p className={s.note}>{text.emptyChart}</p> : null}
+      {picked.length === 0 ? <p className={s.note}>{text.emptyChart}</p> : null}
 
       <div className={s.tableWrap}>
         <table className={s.table}>
