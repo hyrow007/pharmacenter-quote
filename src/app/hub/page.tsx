@@ -167,7 +167,11 @@ const TOOLS: Tool[] = [
   },
   {
     key: "yields",
-    group: "production",
+    // Moved out of production on 2026-12-04, when KPIs went live, for the
+    // reason recorded at GROUPS below: a one-tile section is not worth a
+    // heading, and "what each run packed" is "how the business is doing" at a
+    // tighter zoom.
+    group: "performance",
     // Live 2026-10-13: yield. and yields.pharmacenter.app both serve /yields
     // (middleware rewrite; Vercel domains, Wix CNAMEs and Supabase redirect
     // URLs in place for both spellings).
@@ -188,13 +192,13 @@ const TOOLS: Tool[] = [
   {
     key: "kpi",
     group: "performance",
-    // Host not provisioned yet. Set alongside dropping comingSoon, the same
-    // way Yields and Dielines went live -- see the sequence in
-    // working-agreement.md.
+    // Live 2026-12-04. The host was already provisioned and serving real
+    // figures before the tile was flipped -- checked in the browser, not
+    // assumed, because a live tile pointing at an unprovisioned host is
+    // exactly how admin.pharmacenter.app sat broken for a month.
     href: "https://kpi.pharmacenter.app/",
     titleKey: "hubKpiName",
     descKey: "hubKpiDesc",
-    comingSoon: true,
     // A gauge, not another bar chart. Yields already owns bars, and this tile
     // sits two along from it; at 26px two bar charts read as the same tool.
     // A gauge also says the right thing -- a reading against a range, rather
@@ -294,14 +298,13 @@ const TOOLS: Tool[] = [
 
 // The sections, in the order the work happens: what we sold, what we make,
 // what goes out the door, how it went. A group with no live tiles renders
-// nothing, which is what lets "performance" sit here holding only KPIs while
-// KPIs is still dimmed -- the question of where it belongs gets answered once,
-// here, instead of being rediscovered on the day it ships.
+// nothing. That is what let "performance" sit here holding only a dimmed KPIs
+// tile until 2026-12-04 -- the question of where it belongs got answered once,
+// here, rather than being rediscovered on the day it shipped.
 //
-// Yields is in production for now. The day KPIs goes live, move it to
-// performance: "what each run packed" and "how the business is doing" are the
-// same question at two zoom levels, and a one-tile section is not worth a
-// heading.
+// Yields sat in production until KPIs went live, then moved here with it:
+// "what each run packed" and "how the business is doing" are the same question
+// at two zoom levels, and a one-tile section is not worth a heading.
 const GROUPS: { key: Tool["group"]; titleKey: DictKey }[] = [
   { key: "sales", titleKey: "hubGroupSales" },
   { key: "production", titleKey: "hubGroupProduction" },
