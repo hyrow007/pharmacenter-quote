@@ -3728,6 +3728,15 @@ export default function BottleCostingBoard({
       preparerName: "",
       preparerEmail: "",
       lineItems,
+      // The same list again, as options: this is what lets an EARLIER
+      // version in the same popup have a scenario ticked onto it, since
+      // that sheet has no row to un-hide.
+      scenarioOptions: rows.map((x) => ({
+        name: x.name,
+        description: quoteRowDescription(x.name),
+        quantity: x.qty!,
+        unitPrice: x.sale!,
+      })),
       backUrl,
       backLabel: `Back to workflow (${quoteNumber})`,
       initialTabs: issuedQuotesRef.current,

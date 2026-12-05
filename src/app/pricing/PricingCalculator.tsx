@@ -386,6 +386,18 @@ export function buildQuoteHtml(args: {
   preparerName: string;
   preparerEmail: string;
   lineItems: QuoteLineItem[];
+  /** Every scenario this costing can price, whether or not it is on the
+   *  sheet yet. The quote window's chooser is built from these, so a
+   *  version issued BEFORE a scenario existed — or before this feature —
+   *  can still have it ticked on: the row is built from the option on the
+   *  spot. Absent/empty = no chooser, which is every caller that predates
+   *  scenarios. */
+  scenarioOptions?: {
+    name: string;
+    description: string;
+    quantity: number;
+    unitPrice: number;
+  }[];
   // Optional "Back to workflow" pill rendered in the quote tab's top-left.
   // When backUrl is null we skip the pill entirely (e.g. the calculator
   // wasn't launched from a workflow).
@@ -470,6 +482,10 @@ export function buildQuoteHtml(args: {
   const startTabIdJson = JSON.stringify(args.startTabId ?? null);
   const issuingNewJson = args.issuingNew ? "true" : "false";
   const initialTabsJson = JSON.stringify(args.initialTabs)
+    .replace(/</g, "\\u003c")
+    .replace(/>/g, "\\u003e")
+    .replace(/&/g, "\\u0026");
+  const scenarioOptionsJson = JSON.stringify(args.scenarioOptions ?? [])
     .replace(/</g, "\\u003c")
     .replace(/>/g, "\\u003e")
     .replace(/&/g, "\\u0026");
@@ -936,6 +952,7 @@ export function buildQuoteHtml(args: {
   </div>
   <script type="application/json" id="q-initial-tabs-json">${initialTabsJson}</script>
   <script type="application/json" id="q-start-tab-json">${startTabIdJson}</script>
+  <script type="application/json" id="q-scenarios-json">${scenarioOptionsJson}</script>
   <div class="q-stage">
     <div class="q-sheet">
 
@@ -1080,6 +1097,20 @@ Davie, FL 33331
           });
       }
 
+      // Every scenario this costing can price. A version that predates a
+      // scenario -- or predates the chooser -- carries no row for it, so
+      // the row is built from here the moment it is ticked.
+      var scenarioOptions = (function () {
+        try {
+          var el = document.getElementById("q-scenarios-json");
+          if (!el) return [];
+          var parsed = JSON.parse(el.textContent || "[]");
+          return parsed && parsed.length ? parsed : [];
+        } catch (e) {
+          return [];
+        }
+      })();
+
       function recompute() {
         var rows = visibleRows();
         var total = 0;
@@ -1151,6 +1182,66 @@ Davie, FL 33331
         recompute();
       }
 
+      // Add a scenario to THIS sheet as a new row at the bottom of the
+      // table. Used when the version on screen was issued before the
+      // scenario existed, so there is nothing to un-hide.
+      function createScenarioRow(opt) {
+        var tbody = document.querySelector(".q-items tbody");
+        if (!tbody || !opt) return null;
+        var tr = document.createElement("tr");
+        tr.setAttribute("data-row", "");
+        tr.setAttribute("data-scenario", opt.name);
+        function cell(cls, text, attr) {
+          var td = document.createElement("td");
+          td.className = cls;
+          if (attr) td.setAttribute(attr, "");
+          if (cls !== "q-items__amount") td.setAttribute("contenteditable", "true");
+          td.textContent = text;
+          return td;
+        }
+        var q = Number(opt.quantity) || 0;
+        var pr = Number(opt.unitPrice) || 0;
+        tr.appendChild(cell("q-items__item", "ITEM 1"));
+        tr.appendChild(cell("q-items__desc", opt.description || opt.name));
+        tr.appendChild(cell("q-items__qty", q.toLocaleString("en-US"), "data-qty"));
+        tr.appendChild(cell("q-items__price", money.format(pr), "data-price"));
+        tr.appendChild(cell("q-items__amount", money.format(q * pr), "data-amount"));
+        tbody.appendChild(tr);
+        bindRow(tr);
+        return tr;
+      }
+
+      // A version issued before the chooser has one plain row and no idea
+      // which scenario it came from. When the sheet holds exactly one such
+      // row and its quantity AND price match an option to the cent, it IS
+      // that scenario -- tag it, so ticking that scenario toggles this row
+      // instead of adding a second copy of the same volume. Anything less
+      // certain is left alone: a wrong guess would silently merge two
+      // different volumes into one line.
+      function adoptUntaggedRow() {
+        if (!scenarioOptions.length) return;
+        var untagged = Array.prototype.slice
+          .call(document.querySelectorAll("[data-row]"))
+          .filter(function (r) { return !r.hasAttribute("data-scenario"); });
+        if (untagged.length !== 1) return;
+        var row = untagged[0];
+        var qCell = row.querySelector("[data-qty]");
+        var pCell = row.querySelector("[data-price]");
+        if (!qCell || !pCell) return;
+        var q = parseNum(qCell.textContent);
+        var pr = parseNum(pCell.textContent);
+        for (var i = 0; i < scenarioOptions.length; i++) {
+          var o = scenarioOptions[i];
+          if (
+            Number(o.quantity) === q &&
+            Math.abs(Number(o.unitPrice) - pr) < 0.005
+          ) {
+            row.setAttribute("data-scenario", o.name);
+            return;
+          }
+        }
+      }
+
       // Build the strip's scenario chooser from the rows the sheet carries.
       // Rebuilt on every tab swap, because each version holds its own rows
       // and its own ticks. Fewer than two scenario rows = nothing to choose
@@ -1159,10 +1250,33 @@ Davie, FL 33331
         var host = document.getElementById("q-scen");
         if (!host) return;
         host.innerHTML = "";
-        var rows = Array.prototype.slice.call(
-          document.querySelectorAll("[data-row][data-scenario]"),
-        );
-        if (rows.length < 2) {
+        adoptUntaggedRow();
+
+        // The choices are the options this costing can price UNION the
+        // scenario rows this sheet already carries, so a sheet that holds
+        // a scenario the caller did not pass still offers it.
+        var byName = {};
+        var order = [];
+        scenarioOptions.forEach(function (o) {
+          if (!o || !o.name || byName[o.name]) return;
+          byName[o.name] = { opt: o, row: null };
+          order.push(o.name);
+        });
+        Array.prototype.slice
+          .call(document.querySelectorAll("[data-row][data-scenario]"))
+          .forEach(function (r) {
+            var n = r.getAttribute("data-scenario");
+            if (!n) return;
+            if (!byName[n]) {
+              byName[n] = { opt: null, row: r };
+              order.push(n);
+            } else {
+              byName[n].row = r;
+            }
+          });
+
+        // One choice is not a choice.
+        if (order.length < 2) {
           host.style.display = "none";
           return;
         }
@@ -1171,35 +1285,64 @@ Davie, FL 33331
         lab.className = "q-tabs__label";
         lab.textContent = "Scenarios";
         host.appendChild(lab);
-        rows.forEach(function (row) {
+
+        order.forEach(function (name) {
+          var entry = byName[name];
           var wrap = document.createElement("label");
           wrap.className = "q-scen__item";
           wrap.title = "Show this scenario as a line on the quote";
           var cb = document.createElement("input");
           cb.type = "checkbox";
-          cb.checked = !row.classList.contains("q-items__row--off");
+          cb.checked =
+            !!entry.row && !entry.row.classList.contains("q-items__row--off");
           cb.addEventListener("change", function () {
-            if (cb.checked) row.classList.remove("q-items__row--off");
-            else row.classList.add("q-items__row--off");
+            if (cb.checked) {
+              // No row on this version: it was issued before this
+              // scenario. Build it now.
+              if (!entry.row) entry.row = createScenarioRow(entry.opt);
+              if (!entry.row) {
+                cb.checked = false;
+                return;
+              }
+              entry.row.classList.remove("q-items__row--off");
+            } else if (entry.row) {
+              // Never strip the sheet down to no lines at all: a quote
+              // with an empty table and a $0.00 total is the silent
+              // wrong number this whole model refuses to produce.
+              if (visibleRows().length <= 1) {
+                cb.checked = true;
+                return;
+              }
+              entry.row.classList.add("q-items__row--off");
+            }
             afterScenarioChange();
           });
           var txt = document.createElement("span");
-          txt.textContent = row.getAttribute("data-scenario") || "Scenario";
+          txt.textContent = name;
           wrap.appendChild(cb);
           wrap.appendChild(txt);
           host.appendChild(wrap);
         });
       }
 
+      // Wiring for ONE row. Extracted from bindSheetHandlers so a row the
+      // chooser builds mid-session is live immediately, instead of staying
+      // inert until the next tab swap.
+      function bindRow(row) {
+        var q = row.querySelector("[data-qty]");
+        if (q) {
+          q.addEventListener("input", recompute);
+          q.addEventListener("blur", function () { reformatCell(q, "qty"); recompute(); });
+        }
+        var pr = row.querySelector("[data-price]");
+        if (pr) {
+          pr.addEventListener("input", recompute);
+          pr.addEventListener("blur", function () { reformatCell(pr, "price"); recompute(); });
+        }
+      }
+
       function bindSheetHandlers() {
-        document.querySelectorAll("[data-qty]").forEach(function (el) {
-          el.addEventListener("input", recompute);
-          el.addEventListener("blur", function () { reformatCell(el, "qty"); recompute(); });
-        });
-        document.querySelectorAll("[data-price]").forEach(function (el) {
-          el.addEventListener("input", recompute);
-          el.addEventListener("blur", function () { reformatCell(el, "price"); recompute(); });
-        });
+        document.querySelectorAll("[data-row]").forEach(bindRow);
         buildScenarioChooser();
         renumberRows();
         var showTotalCb = document.getElementById("q-show-total");
