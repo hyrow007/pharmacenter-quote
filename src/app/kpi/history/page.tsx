@@ -58,9 +58,15 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
     list = open.map((o) => ({ so: o.so, customer: o.customer, value: o.value }));
     count = open.length;
   }
-  const byCustomer = new Map<string, number>();
-  for (const r of list ?? []) byCustomer.set(r.customer, (byCustomer.get(r.customer) ?? 0) + (r.value ?? 0));
-  const top = [...byCustomer.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5);
+  // Every customer with an open order that day (user, 2026-12-04: not just the top 5).
+  const byCustomer = new Map<string, { value: number; orders: number }>();
+  for (const r of list ?? []) {
+    const c = byCustomer.get(r.customer) ?? { value: 0, orders: 0 };
+    c.value += r.value ?? 0;
+    c.orders += 1;
+    byCustomer.set(r.customer, c);
+  }
+  const top = [...byCustomer.entries()].sort((a, b) => b[1].value - a[1].value);
 
   return (
     <div className="app-shell">
@@ -117,20 +123,22 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
 
               {top.length > 0 ? (
                 <>
-                  <p className={s.statLabel}>{t("topCustomers")}</p>
+                  <p className={s.statLabel}>{t("customersOpen", { n: top.length })}</p>
                   <div className={s.tableWrap}>
                     <table className={s.table}>
                       <thead>
                         <tr>
                           <th>{t("colCustomer")}</th>
+                          <th className={s.num}>{t("colOrders")}</th>
                           <th className={s.num}>{t("colValue")}</th>
                           <th className={s.num}>{t("colShareOpen")}</th>
                         </tr>
                       </thead>
                       <tbody>
-                        {top.map(([c, v]) => (
+                        {top.map(([c, { value: v, orders }]) => (
                           <tr key={c}>
                             <td>{c}</td>
+                            <td className={s.num}>{orders}</td>
                             <td className={s.num}>{fmtUsd(v, lang)}</td>
                             <td className={s.num}>{value ? fmtPct(v / value, lang) : "—"}</td>
                           </tr>
