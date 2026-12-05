@@ -132,6 +132,8 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
                   showLabel: t("showOnChart"),
                   resetTop: t("resetTop"),
                   clearAll: t("clearAll"),
+                  showOthers: t("showOthers"),
+                  emptyChart: t("emptyChart"),
                   selectedN: t("selectedN"),
                   toggleHint: t("toggleHint"),
                 }}

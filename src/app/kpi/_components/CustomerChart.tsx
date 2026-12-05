@@ -32,6 +32,8 @@ export type CustomerChartText = {
   showLabel: string;   // checkbox column / aria
   resetTop: string;    // "Top {n}"
   clearAll: string;
+  showOthers: string;  // checkbox label for the "Everyone else" line
+  emptyChart: string;  // shown when every line is off
   selectedN: string;   // "{n} on the chart"
   toggleHint: string;
 };
@@ -124,11 +126,18 @@ export default function CustomerChart({
       />
       <div className={s.pickBar}>
         <span>{text.selectedN.replace("{n}", String(picked.length))}</span>
-        <button type="button" className={s.linkBtn} onClick={() => update(defaultKeys)}>
+        <button type="button" className={s.linkBtn} onClick={() => { update(defaultKeys); setShowOthers(true); }}>
           {text.resetTop.replace("{n}", String(top))}
         </button>
-        <button type="button" className={s.linkBtn} onClick={() => update([])}>{text.clearAll}</button>
+        <button type="button" className={s.linkBtn} onClick={() => { update([]); setShowOthers(false); }}>{text.clearAll}</button>
+        {others.length > 0 ? (
+          <label className={s.check} style={{ minHeight: 0 }}>
+            <input type="checkbox" checked={showOthers} onChange={() => setShowOthers((v) => !v)} />
+            {text.showOthers}
+          </label>
+        ) : null}
       </div>
+      {picked.length === 0 && !showOthers ? <p className={s.note}>{text.emptyChart}</p> : null}
 
       <div className={s.tableWrap}>
         <table className={s.table}>

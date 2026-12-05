@@ -107,7 +107,7 @@ export default function LineChart({
 
   return (
     <div className={s.chart}>
-      {series.length > 1 ? (
+      {series.length > 1 || onToggle ? (
         <div className={s.legend}>
           {series.map((se, i) => (
             <button
