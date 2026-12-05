@@ -404,6 +404,11 @@ export function buildQuoteHtml(args: {
   // Whether the popup's Save button should be active. False = no workflow
   // context, so we render a disabled, explanatory pill instead.
   saveEnabled: boolean;
+  /** Start the grand Total collapsed. A multi-scenario quote puts one row
+   *  per volume on the sheet, and 1,500 bottles plus 7,380 bottles is not a
+   *  figure anybody quotes — the row and its toggle stay, it just opens
+   *  hidden. Absent/false keeps the long-standing behaviour. */
+  hideTotal?: boolean;
   /** The line under the PharmaCenter wordmark. It was hardcoded "Bulk
    *  Quote", so a Contract Packaging or Finished Product quote went to the
    *  customer describing itself as bulk. Defaults to "Quote" rather than
@@ -961,7 +966,7 @@ Davie, FL 33331
           <input type="checkbox" id="q-show-total" checked />
           <span>Show total</span>
         </label>
-        <dl class="q-totals__inner q-totals__grand" id="q-totals-dl">
+        <dl class="q-totals__inner q-totals__grand${args.hideTotal ? " q-totals--hidden" : ""}" id="q-totals-dl">
           <dt>Total</dt>
           <dd data-total>${htmlEscape(fmtMoney.format(total))}</dd>
         </dl>

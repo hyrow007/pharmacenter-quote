@@ -3281,39 +3281,52 @@ export default function BottleCostingBoard({
   const bundlingFromForm = (spec?.bundlingRequired ?? "") === "yes";
   const bundlingOn = st.bundlingRequired ?? bundlingFromForm;
 
-  const inputs: BottleCostingInputs = useMemo(
-    () => ({
-      quantity: qty,
+  /**
+   * Costing inputs for ANY scenario's state, not only the one on screen.
+   *
+   * This lived inline in a useMemo over `st`, so the board could only ever
+   * price what it was displaying — which is why a quote issued from here
+   * carried the active scenario alone. Same arithmetic, now callable for a
+   * scenario the user is not looking at.
+   *
+   * Pure: reads nothing but its argument and the props above it.
+   */
+  function inputsForState(s: SavedState): BottleCostingInputs {
+    const q = s.quantityOverride ?? quantity;
+    const packoutOn = s.packoutRequired ?? packoutFromForm;
+    const bundlingOn = s.bundlingRequired ?? bundlingFromForm;
+    return {
+      quantity: q,
       // The Bulk-tab cost is derived on read, never stored on the line.
       bom: finishedProduct
-        ? st.bom.map((l) =>
+        ? s.bom.map((l) =>
             l.costSource === "Bulk tab"
               ? { ...l, bulkTabCostPerUnit: bulkCostOf(l) }
               : l,
           )
-        : st.bom,
+        : s.bom,
       labor: {
-        bottlesPerMinute: st.bottlesPerMinute,
-        kittingSpeed: st.kittingSpeed,
-        packoutSpeed: packoutOn ? st.packoutSpeed : null,
-        bundlingSpeed: bundlingOn ? st.bundlingSpeed : null,
+        bottlesPerMinute: s.bottlesPerMinute,
+        kittingSpeed: s.kittingSpeed,
+        packoutSpeed: packoutOn ? s.packoutSpeed : null,
+        bundlingSpeed: bundlingOn ? s.bundlingSpeed : null,
         setup: {
-          hours: st.setupHours,
-          leaders: st.setupLeaders,
-          operators: st.setupOperators,
+          hours: s.setupHours,
+          leaders: s.setupLeaders,
+          operators: s.setupOperators,
         },
         production: {
           // v79: production hours are DERIVED (qty ÷ bottles per minute),
           // like kitting — the cell is read-only, so no override is passed.
           // prodHoursTotal stays on SavedState only so old saves still load.
           hours: null,
-          leaders: st.prodLeaders,
-          operators: st.prodOperators,
+          leaders: s.prodLeaders,
+          operators: s.prodOperators,
         },
         cleaning: {
-          hours: st.cleaningHours,
-          leaders: st.cleaningLeaders,
-          operators: st.cleaningOperators,
+          hours: s.cleaningHours,
+          leaders: s.cleaningLeaders,
+          operators: s.cleaningOperators,
         },
         kitting: {
           // Always null: the board no longer offers a way to type this, so the
@@ -3321,68 +3334,73 @@ export default function BottleCostingBoard({
           // stored value would let an old typed figure outrank the inputs the
           // user can actually see.
           hours: null,
-          leaders: st.kittingLeaders,
-          operators: st.kittingOperators,
+          leaders: s.kittingLeaders,
+          operators: s.kittingOperators,
         },
         packout: {
           hours: null,
-          leaders: st.packoutLeaders,
-          operators: st.packoutOperators,
+          leaders: s.packoutLeaders,
+          operators: s.packoutOperators,
         },
         bundling: {
           hours: null,
-          leaders: st.bundlingLeaders,
-          operators: st.bundlingOperators,
+          leaders: s.bundlingLeaders,
+          operators: s.bundlingOperators,
         },
-        leaderRate: st.leaderRate,
-        operatorRate: st.operatorRate,
+        leaderRate: s.leaderRate,
+        operatorRate: s.operatorRate,
         // These were in SavedState and on the Pay Rates card from the start,
         // but never made it into this mapping — so the tax and workers'-comp
         // cells were editable and inert, and every burdened rate quietly used
         // the 8.5 / 4 defaults no matter what was typed. Caught while chasing
         // an unrelated build failure.
-        leaderTaxPct: st.leaderTaxPct,
-        leaderWcPct: st.leaderWcPct,
-        operatorTaxPct: st.operatorTaxPct,
-        operatorWcPct: st.operatorWcPct,
+        leaderTaxPct: s.leaderTaxPct,
+        leaderWcPct: s.leaderWcPct,
+        operatorTaxPct: s.operatorTaxPct,
+        operatorWcPct: s.operatorWcPct,
       },
       overhead: {
-        rentLease: st.overheadRent,
-        indirectLabor: st.overheadIndirect,
-        other: st.overheadOther,
-        workingDaysPerMonth: st.workingDaysPerMonth,
+        rentLease: s.overheadRent,
+        indirectLabor: s.overheadIndirect,
+        other: s.overheadOther,
+        workingDaysPerMonth: s.workingDaysPerMonth,
         // v74.1: the SAVED rate wins over the live plant rate, exactly as the
         // saved overhead rows win over the plant defaults. A costing that has
         // been saved was priced against a particular rate and has to keep
         // reproducing it; re-pricing somebody's saved job because a rent band
         // stepped is the thing the snapshot exists to prevent.
         //
-        // st.leasePerRunDay is seeded from the fetch on a job that has none, so
+        // s.leasePerRunDay is seeded from the fetch on a job that has none, so
         // on a fresh board this is the live rate and on a saved one it is the
         // rate that job was costed with.
-        leasePerRunDay: st.leasePerRunDay ?? overheadMeta?.leasePerRunDay ?? null,
+        leasePerRunDay: s.leasePerRunDay ?? overheadMeta?.leasePerRunDay ?? null,
         indirectPerRunDay:
-          st.indirectPerRunDay ?? overheadMeta?.indirectPerRunDay ?? null,
+          s.indirectPerRunDay ?? overheadMeta?.indirectPerRunDay ?? null,
         otherPerRunDay:
-          st.otherPerRunDay ?? overheadMeta?.otherPerRunDay ?? null,
+          s.otherPerRunDay ?? overheadMeta?.otherPerRunDay ?? null,
       },
       // Toggled off, the model sees empty lists — the job carries no testing
       // dollars. The typed rows stay in state so switching back on restores
       // them instead of punishing a mis-click with retyping.
-      labTesting: st.labTestingEnabled
+      labTesting: s.labTestingEnabled
         ? {
-            rawMaterials: st.labTestRm,
-            finishedProduct: st.labTestFp,
+            rawMaterials: s.labTestRm,
+            finishedProduct: s.labTestFp,
           }
         : { rawMaterials: [], finishedProduct: [] },
       pricing: {
-        marginPct: st.marginPct,
-        marginMode: st.marginMode,
-        hosCommissionPct: st.hosCommissionPct,
-        repCommissionPct: st.repCommissionPct,
+        marginPct: s.marginPct,
+        marginMode: s.marginMode,
+        hosCommissionPct: s.hosCommissionPct,
+        repCommissionPct: s.repCommissionPct,
       },
-    }),
-    [st, qty, packoutOn, bundlingOn, finishedProduct, bulkTabCost],
+    };
+  }
+
+  const inputs: BottleCostingInputs = useMemo(
+    () => inputsForState(st),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [st, qty, packoutOn, bundlingOn, finishedProduct, bulkTabCost, quantity],
   );
 
   const r = useMemo(() => computeBottleCosting(inputs), [inputs]);
@@ -3603,32 +3621,140 @@ export default function BottleCostingBoard({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [workflowId]);
 
+  // ---------- Multi-scenario quote ----------
+  // One quote, several volumes. Off by default, the sheet carries the
+  // scenario on screen — which is what every quote issued before this did.
+  // Ticked, you choose which of this product's pills land on the sheet and
+  // each becomes its own row, priced on its OWN state rather than on
+  // whichever one the board happens to be showing.
+  const BASE_SCENARIO_KEY = "__base__";
+  type ScenarioQuoteRow = {
+    key: string;
+    name: string;
+    qty: number | null;
+    sale: number | null;
+  };
+  const [multiScenario, setMultiScenario] = useState(false);
+  const [pickedScenarios, setPickedScenarios] = useState<string[]>([]);
+
+  /**
+   * Base + this product's scenarios, each run through the model on its own
+   * state. composeActive() is what reconciles the saved scenarios with the
+   * live edits in `st`, so the chooser and the board can never disagree
+   * about what a scenario currently says.
+   *
+   * Deliberately not a memo: it is called while the chooser is open and
+   * once more as it opens, and re-running the whole costing N times on
+   * every keystroke of a board nobody is quoting from is wasted work.
+   */
+  const priceScenarios = (): ScenarioQuoteRow[] => {
+    const bundle = composeActive();
+    const states: { key: string; name: string; state: SavedState }[] = [
+      {
+        key: BASE_SCENARIO_KEY,
+        name: bundle.baseName || "Base",
+        state: { ...(bundle as SavedState), scenarios: [] },
+      },
+      ...(bundle.scenarios ?? []).map((sc) => ({
+        key: sc.id,
+        name: sc.name || "Scenario",
+        state: { ...(sc.state as SavedState), scenarios: [] },
+      })),
+    ];
+    return states.map((x) => ({
+      key: x.key,
+      name: x.name,
+      qty: x.state.quantityOverride ?? quantity,
+      sale: computeBottleCosting(inputsForState(x.state)).salePerUnit,
+    }));
+  };
+
+  const scenarioRows = useMemo(
+    () => (multiScenario ? priceScenarios() : []),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [
+      multiScenario,
+      st,
+      activeScenarioId,
+      quantity,
+      finishedProduct,
+      bulkTabCost,
+    ],
+  );
+
+  /**
+   * A quote row's description. Scenario names are internal shorthand —
+   * "Scenario 2" tells a customer nothing — so a default name is dropped
+   * and the rows are told apart by their quantity, which is exactly what a
+   * volume break is. A renamed scenario was named on purpose, so it rides
+   * along.
+   */
+  const quoteRowDescription = (name: string) =>
+    !name || name === "Base" || /^Scenario \d+$/.test(name)
+      ? productName
+      : `${productName} — ${name}`;
+
   /**
    * Issue a Quote — same customer-facing document the pricing calculator
    * produces, so a bottles quote and a bulk quote are indistinguishable to
-   * the customer. One line item: this job, at the computed price.
+   * the customer. One line item per scenario being quoted: normally just
+   * the one on screen, or every scenario ticked in the chooser.
    *
    * Refuses when there is no price. Issuing a quote with a blank or zero
    * price is exactly the silent-wrong-number failure the whole model is
    * built to prevent, and it would go out to a customer.
    */
   const issueQuote = useCallback(() => {
-    if (r.salePerUnit === null) {
-      window.alert(
-        r.costPerUnit === null
-          ? "No price yet — the costing is incomplete. Resolve the flagged component lines and enter bottles per minute first."
-          : "No price yet — enter a margin percentage.",
+    const chosen = multiScenario
+      ? scenarioRows.filter((x) => pickedScenarios.includes(x.key))
+      : null;
+
+    let lineItems: QuoteLineItem[];
+    if (chosen) {
+      const priced = chosen.filter(
+        (x) => x.sale !== null && x.qty !== null && x.qty > 0,
       );
-      return;
+      if (priced.length === 0) {
+        window.alert(
+          "Nothing to quote — tick at least one scenario that has both a quantity and a price.",
+        );
+        return;
+      }
+      // A scenario that cannot be priced is left off rather than shown at
+      // zero — the same rule the totals follow.
+      const skipped = chosen.filter((x) => !priced.includes(x));
+      if (skipped.length > 0) {
+        const ok = window.confirm(
+          `${skipped.length === 1 ? "This scenario has" : "These scenarios have"} no price and will be left off the quote:\n\n` +
+            skipped.map((x) => `  • ${x.name}`).join("\n") +
+            `\n\nIssue the quote with the other ${priced.length}?`,
+        );
+        if (!ok) return;
+      }
+      lineItems = priced.map((x, idx) => ({
+        itemRef: `ITEM ${idx + 1}`,
+        description: quoteRowDescription(x.name),
+        quantity: x.qty!,
+        unitPrice: x.sale!,
+      }));
+    } else {
+      if (r.salePerUnit === null) {
+        window.alert(
+          r.costPerUnit === null
+            ? "No price yet — the costing is incomplete. Resolve the flagged component lines and enter bottles per minute first."
+            : "No price yet — enter a margin percentage.",
+        );
+        return;
+      }
+      lineItems = [
+        {
+          itemRef: "ITEM 1",
+          description: productName,
+          quantity: qty ?? 0,
+          unitPrice: r.salePerUnit,
+        },
+      ];
     }
-    const lineItems: QuoteLineItem[] = [
-      {
-        itemRef: "ITEM 1",
-        description: productName,
-        quantity: qty ?? 0,
-        unitPrice: r.salePerUnit,
-      },
-    ];
     const backUrl =
       typeof window !== "undefined"
         ? `${window.location.origin}/workflow/${workflowId}`
@@ -3642,6 +3768,10 @@ export default function BottleCostingBoard({
       preparerName: "",
       preparerEmail: "",
       lineItems,
+      // Several volumes on one sheet: their sum is not a figure anybody
+      // quotes, so the Total opens collapsed. The toggle still works for
+      // the reader who wants it.
+      hideTotal: lineItems.length > 1,
       backUrl,
       backLabel: `Back to workflow (${quoteNumber})`,
       initialTabs: issuedQuotesRef.current,
@@ -3662,6 +3792,7 @@ export default function BottleCostingBoard({
       return;
     }
     setTimeout(() => URL.revokeObjectURL(url), 30000);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     r,
     productName,
@@ -3673,6 +3804,9 @@ export default function BottleCostingBoard({
     customerContact,
     customerEmail,
     finishedProduct,
+    multiScenario,
+    scenarioRows,
+    pickedScenarios,
   ]);
 
   /**
@@ -6483,6 +6617,126 @@ export default function BottleCostingBoard({
           })()
         )}
       </div>
+
+      {/* ---------- Multi-scenario quote ----------
+          Only with scenarios on the board: with a single pill there is
+          nothing to choose between, so the option stays out of the way. */}
+      {(st.scenarios ?? []).length > 0 && (
+        <div
+          className="bc-noprint"
+          style={{
+            display: "flex",
+            flexDirection: "column",
+            alignItems: "flex-end",
+            gap: 10,
+            padding: multiScenario ? "12px 14px" : 0,
+            marginBottom: 10,
+            border: multiScenario ? "1px solid var(--line, #e3dcc9)" : "none",
+            borderRadius: 10,
+            background: multiScenario ? "var(--paper, #fffdf8)" : "transparent",
+          }}
+        >
+          <label
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: 8,
+              fontSize: 13,
+              fontWeight: 600,
+              color: "var(--teal-900, #0f4a56)",
+              cursor: "pointer",
+            }}
+          >
+            <input
+              type="checkbox"
+              checked={multiScenario}
+              onChange={(e) => {
+                const on = e.target.checked;
+                setMultiScenario(on);
+                // Opens with every scenario that HAS a price ticked — you
+                // turned this on to show more than one. Untick from there.
+                if (on)
+                  setPickedScenarios(
+                    priceScenarios()
+                      .filter(
+                        (x) => x.sale !== null && x.qty !== null && x.qty > 0,
+                      )
+                      .map((x) => x.key),
+                  );
+              }}
+            />
+            Multi-scenario quote
+          </label>
+          {multiScenario && (
+            <>
+              <div style={{ fontSize: 12.5, opacity: 0.75 }}>
+                Each ticked scenario becomes its own row on the quote, at its
+                own quantity and price.
+              </div>
+              <div
+                style={{ display: "flex", flexDirection: "column", gap: 7 }}
+              >
+                {scenarioRows.map((row) => {
+                  // No price or no quantity is not a row we can put in
+                  // front of a customer, so it cannot be ticked.
+                  const blocked =
+                    row.sale === null || row.qty === null || row.qty <= 0;
+                  return (
+                    <label
+                      key={row.key}
+                      style={{
+                        display: "flex",
+                        alignItems: "baseline",
+                        gap: 12,
+                        fontSize: 13,
+                        opacity: blocked ? 0.55 : 1,
+                        cursor: blocked ? "not-allowed" : "pointer",
+                      }}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={pickedScenarios.includes(row.key) && !blocked}
+                        disabled={blocked}
+                        onChange={() =>
+                          setPickedScenarios((prev) =>
+                            prev.includes(row.key)
+                              ? prev.filter((k) => k !== row.key)
+                              : [...prev, row.key],
+                          )
+                        }
+                      />
+                      <span style={{ fontWeight: 600, minWidth: 130 }}>
+                        {row.name}
+                      </span>
+                      <span
+                        style={{
+                          fontVariantNumeric: "tabular-nums",
+                          minWidth: 70,
+                          textAlign: "right",
+                        }}
+                      >
+                        {row.qty !== null
+                          ? Math.round(row.qty).toLocaleString("en-US")
+                          : "—"}
+                      </span>
+                      <span
+                        style={{
+                          fontVariantNumeric: "tabular-nums",
+                          fontWeight: 600,
+                          minWidth: 80,
+                          textAlign: "right",
+                        }}
+                      >
+                        {row.sale !== null ? money(row.sale, 3) : "no price"}
+                      </span>
+                    </label>
+                  );
+                })}
+              </div>
+            </>
+          )}
+        </div>
+      )}
 
       {/* ---------- Action bar ----------
           Mirrors the pricing calculator's bar, because for this workflow
