@@ -285,6 +285,11 @@ export default function WorkflowActions({
       preparerName: "",
       preparerEmail: "",
       lineItems: [],
+      // This page cannot price anything — it has no costing state and must
+      // not grow a second way to compute a customer price. It passes on
+      // what the board stored when the quote was issued, which is what
+      // lets a saved version have a scenario ticked onto it here.
+      scenarioOptions: workflow.state?.quoteScenarios ?? [],
       backUrl:
         typeof window !== "undefined"
           ? `${window.location.origin}/workflow/${workflow.id}`

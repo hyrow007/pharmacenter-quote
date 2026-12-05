@@ -928,6 +928,14 @@ export type PricingSnapshot = {
   savedByEmail: string;
 };
 
+/** One pickable scenario on an issued quote sheet. */
+export type QuoteScenarioOption = {
+  name: string;
+  description: string;
+  quantity: number;
+  unitPrice: number;
+};
+
 export type WorkflowState = {
   // Storage prefix for attachments. Generated once on the client when a fresh
   // workflow is created. Stays stable even after the DB row's UUID is known.
@@ -975,6 +983,17 @@ export type WorkflowState = {
   // T&Cs, signature names) lossless. Optional for backward compatibility
   // with workflows created before the multi-version quote feature.
   issuedQuotes?: IssuedQuoteTab[];
+  // Every scenario the costing board could price the last time a quote was
+  // issued, as the quote sheet's chooser needs them. Written by the board
+  // (which is the only place that can run the model) so that reopening a
+  // saved quote from the workflow page can still offer them — that page
+  // has no costing state of its own and must not grow a second way to
+  // price a job.
+  //
+  // A snapshot, deliberately: it says what these volumes cost when the
+  // quote went out, which is what a record of an issued quote should say.
+  // Issue again and it refreshes.
+  quoteScenarios?: QuoteScenarioOption[];
   // Saved gummy-formula calculator state for CP → Gummies → Manufactured at
   // PharmaCenter workflows. Optional; only present after the user visits
   // /workflow/[id]/gummy-formula and hits Save. See GummyFormula below.

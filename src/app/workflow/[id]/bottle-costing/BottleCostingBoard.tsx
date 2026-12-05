@@ -3595,7 +3595,19 @@ export default function BottleCostingBoard({
           const res = await fetch(`/api/workflows/${workflowId}`, {
             method: "PUT",
             headers: { "content-type": "application/json" },
-            body: JSON.stringify({ state: { issuedQuotes: cleanTabs } }),
+            // The scenarios ride along with the versions, so reopening
+            // one from the workflow page offers the same choices. Omitted
+            // when this board has not issued anything this session —
+            // the PUT merges shallowly, so leaving the key out keeps
+            // whatever was stored before rather than wiping it.
+            body: JSON.stringify({
+              state: {
+                issuedQuotes: cleanTabs,
+                ...(lastScenarioOptionsRef.current.length
+                  ? { quoteScenarios: lastScenarioOptionsRef.current }
+                  : {}),
+              },
+            }),
           });
           if (!res.ok) throw new Error(`http_${res.status}`);
           setIssuedQuotes(cleanTabs);
@@ -3628,6 +3640,11 @@ export default function BottleCostingBoard({
   // decided THERE, on the document, where you can see what you are doing —
   // not here, where you would be picking blind.
   const BASE_SCENARIO_KEY = "__base__";
+  /** What the last Issue a Quote priced. Read by the save handler, which
+   *  was registered once on mount and so cannot see the live state. */
+  const lastScenarioOptionsRef = useRef<
+    { name: string; description: string; quantity: number; unitPrice: number }[]
+  >([]);
   type ScenarioQuoteRow = {
     key: string;
     name: string;
@@ -3705,6 +3722,15 @@ export default function BottleCostingBoard({
       );
       return;
     }
+    // Held for the save that follows: the popup posts its versions back
+    // here, and this is what lets the workflow page offer the same
+    // scenarios when one of them is reopened later.
+    lastScenarioOptionsRef.current = rows.map((x) => ({
+      name: x.name,
+      description: quoteRowDescription(x.name),
+      quantity: x.qty!,
+      unitPrice: x.sale!,
+    }));
     const lineItems: QuoteLineItem[] = rows.map((x, idx) => ({
       itemRef: `ITEM ${idx + 1}`,
       description: quoteRowDescription(x.name),
@@ -3731,12 +3757,7 @@ export default function BottleCostingBoard({
       // The same list again, as options: this is what lets an EARLIER
       // version in the same popup have a scenario ticked onto it, since
       // that sheet has no row to un-hide.
-      scenarioOptions: rows.map((x) => ({
-        name: x.name,
-        description: quoteRowDescription(x.name),
-        quantity: x.qty!,
-        unitPrice: x.sale!,
-      })),
+      scenarioOptions: lastScenarioOptionsRef.current,
       backUrl,
       backLabel: `Back to workflow (${quoteNumber})`,
       initialTabs: issuedQuotesRef.current,
