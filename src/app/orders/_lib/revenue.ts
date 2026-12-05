@@ -72,6 +72,17 @@ export type History = {
   firstOrdered: Map<string, string>;   // customer key -> plant day of first SO issued
   delivered: Map<string, string[]>;    // customer key -> plant days of every completed delivery
   earliest: string | null;             // first completed delivery in the history
+  monthly: Map<string, MonthRevenue>;  // YYYY-MM -> fulfilled revenue that month (all years)
+};
+
+/** Fulfilled (status 60) revenue in one month, by completion date. House-brand
+ *  (FGBG) builds are kept apart so the page's checkbox can add them back. */
+export type MonthRevenue = {
+  revenue: number;
+  orders: number;
+  unpriced: number;      // orders with a $0 / missing total
+  houseRevenue: number;
+  houseOrders: number;
 };
 
 export function historyKey(fbCustomerId: number | null, name: string | null): string {
@@ -79,17 +90,18 @@ export function historyKey(fbCustomerId: number | null, name: string | null): st
 }
 
 export async function loadHistory(supabase: SupabaseClient): Promise<History | null> {
-  const h: History = { rows: 0, soKey: new Map(), firstOrdered: new Map(), delivered: new Map(), earliest: null };
+  const h: History = { rows: 0, soKey: new Map(), firstOrdered: new Map(), delivered: new Map(), earliest: null, monthly: new Map() };
   for (let from = 0; ; from += PAGE) {
     const { data, error } = await supabase
       .from("fishbowl_so_history")
-      .select("so_number, fb_customer_id, customer_name, status_id, date_issued, date_completed")
+      .select("so_number, fb_customer_id, customer_name, status_id, date_issued, date_completed, total_price")
       .order("fb_so_id")
       .range(from, from + PAGE - 1);
     if (error) return null;
     for (const r of (data ?? []) as {
       so_number: string; fb_customer_id: number | null; customer_name: string | null;
       status_id: number | null; date_issued: string | null; date_completed: string | null;
+      total_price: number | null;
     }[]) {
       h.rows += 1;
       const key = historyKey(r.fb_customer_id, r.customer_name);
@@ -106,6 +118,20 @@ export async function loadHistory(supabase: SupabaseClient): Promise<History | n
         l.push(d);
         h.delivered.set(key, l);
         if (!h.earliest || d < h.earliest) h.earliest = d;
+      }
+      if (st === 60 && r.date_completed) {
+        const ym = plantDay(r.date_completed).slice(0, 7);
+        const m = h.monthly.get(ym) ?? { revenue: 0, orders: 0, unpriced: 0, houseRevenue: 0, houseOrders: 0 };
+        const price = typeof r.total_price === "number" ? r.total_price : Number(r.total_price ?? 0) || 0;
+        if (isHouse(r.customer_name)) {
+          m.houseRevenue += price;
+          m.houseOrders += 1;
+        } else {
+          m.revenue += price;
+          m.orders += 1;
+          if (price <= 0) m.unpriced += 1;
+        }
+        h.monthly.set(ym, m);
       }
     }
     if (!data || data.length < PAGE) break;
@@ -384,4 +410,50 @@ export function newCustomers(
     periodRevenue,
     fullHistoryFrom: earliest ? addMonths(earliest, lookbackMonths) : null,
   };
+}
+
+
+// ---------- revenue by year (fishbowl_so_history) ----------
+//
+// User, 2026-12-05: compare revenue across 3, 5 or 10 years. Same definition as
+// the rest of the Sales page -- fulfilled orders (status 60) by completion
+// date, total_price -- but from the full history rather than the mirror's year.
+// Fishbowl SO prices were mostly not entered before 2018 (2012-2017 orders are
+// nearly all $0), so a year where most orders are unpriced is flagged, never
+// presented as a real low year.
+
+export type YearRevenue = {
+  year: number;
+  revenue: number;
+  orders: number;
+  unpriced: number;
+  byMonth: (number | null)[];  // Jan..Dec; null for months not reached yet
+  partial: boolean;            // the current year, still running
+  pricesMissing: boolean;      // most orders have no price in Fishbowl
+};
+
+export function revenueByYear(history: History, years: number, today: string, includeHouse: boolean): YearRevenue[] {
+  const thisYear = Number(today.slice(0, 4));
+  const thisMonth = Number(today.slice(5, 7));
+  const out: YearRevenue[] = [];
+  for (let y = thisYear - years + 1; y <= thisYear; y++) {
+    const byMonth: (number | null)[] = [];
+    let revenue = 0, orders = 0, unpriced = 0;
+    for (let m = 1; m <= 12; m++) {
+      if (y === thisYear && m > thisMonth) { byMonth.push(null); continue; }
+      const r = history.monthly.get(`${y}-${String(m).padStart(2, "0")}`);
+      const v = (r?.revenue ?? 0) + (includeHouse ? r?.houseRevenue ?? 0 : 0);
+      byMonth.push(v);
+      revenue += v;
+      orders += (r?.orders ?? 0) + (includeHouse ? r?.houseOrders ?? 0 : 0);
+      unpriced += r?.unpriced ?? 0;
+    }
+    out.push({ year: y, revenue, orders, unpriced, byMonth, partial: y === thisYear, pricesMissing: orders > 0 && unpriced / orders > 0.25 });
+  }
+  return out;
+}
+
+/** Revenue in the same months of a year that `upToMonth` covers (for YTD comparisons). */
+export function yearToDate(y: YearRevenue, upToMonth: number): number {
+  return y.byMonth.slice(0, upToMonth).reduce<number>((a, v) => a + (v ?? 0), 0);
 }

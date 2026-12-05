@@ -1,5 +1,6 @@
 import AppHeader from "../../_components/AppHeader";
-import { addMonths, firstDay, loadFirstOrdered, loadFulfilled, loadHistory, monthEnd, newCustomers, salesByCustomer, type GroupTotals, type NewCustomer } from "@/app/orders/_lib/revenue";
+import { addMonths, firstDay, loadFirstOrdered, loadFulfilled, loadHistory, monthEnd, newCustomers, revenueByYear, salesByCustomer, yearToDate, type GroupTotals, type NewCustomer } from "@/app/orders/_lib/revenue";
+import LineChart, { PALETTE } from "../_components/LineChart";
 import type { Lang } from "@/lib/i18n/dict";
 import type { KT } from "../_lib/i18n";
 import CustomerChart from "../_components/CustomerChart";
@@ -29,6 +30,8 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
   const top = Math.min(10, Math.max(1, Number(one(sp.top)) || 6));
   const lookback = LOOKBACKS.includes(Number(one(sp.lookback))) ? Number(one(sp.lookback)) : 18; // user, 2026-11-28: 18 months is the default
   const includeHouse = one(sp.house) === "1";
+  const YEAR_SPANS = [3, 5, 10];
+  const yearSpan = YEAR_SPANS.includes(Number(one(sp.years))) ? Number(one(sp.years)) : 5;
 
   const from = `${fromM}-01`;
   const to = toM === thisMonth ? today : monthEnd(toM);
@@ -44,6 +47,9 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
   const nc = rows ? newCustomers(rows, from, to, lookback, { includeHouse, firstOrdered, history }) : null;
 
   const months = sales?.months ?? [];
+  const byYear = history ? revenueByYear(history, yearSpan, today, includeHouse) : null;
+  const curMonth = Number(today.slice(5, 7));
+  const monthNames = Array.from({ length: 12 }, (_, i) => fmtMonth(`2000-${String(i + 1).padStart(2, "0")}`, lang, false));
   const showParam = one(sp.show);
   const initialShow = showParam ? showParam.split(",").map((k) => k.trim()).filter(Boolean) : null;
   const monthOptions: string[] = [];
@@ -90,6 +96,7 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
               {t("includeHouse")}
             </label>
             {showParam ? <input type="hidden" name="show" value={showParam} /> : null}
+            {one(sp.years) ? <input type="hidden" name="years" value={String(yearSpan)} /> : null}
             <button type="submit" className={s.btn}>{t("apply")}</button>
           </form>
 
@@ -140,6 +147,74 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
               />
             </>
           )}
+
+          {byYear ? (
+            <>
+              <h2 id="years" className={s.h2}>{t("yearsTitle")}</h2>
+              <p className={s.note}>{t("yearsLede")}</p>
+              <form method="get" action="#years" className={s.filters}>
+                {(["from", "to", "top", "lookback", "house", "show"] as const).map((k) =>
+                  one(sp[k]) ? <input key={k} type="hidden" name={k} value={one(sp[k])} /> : null,
+                )}
+                <label className={s.field}>
+                  {t("yearsCompare")}
+                  <select name="years" defaultValue={String(yearSpan)}>
+                    {YEAR_SPANS.map((n) => <option key={n} value={n}>{t("yearsN", { n })}</option>)}
+                  </select>
+                </label>
+                <button type="submit" className={s.btn}>{t("apply")}</button>
+              </form>
+              {byYear.some((y) => y.pricesMissing) ? <p className={s.note}>{t("yearsPricesMissing")}</p> : null}
+              <LineChart
+                labels={monthNames}
+                series={byYear.map((y, i) => ({
+                  name: `${y.year}${y.partial ? ` (${t("toDate")})` : ""}${y.pricesMissing ? " *" : ""}`,
+                  color: PALETTE[(byYear.length - 1 - i) % PALETTE.length],
+                  values: y.byMonth,
+                  dashed: y.pricesMissing,
+                }))}
+                format="usdCompact"
+                lang={lang}
+                ariaLabel={t("yearsTitle")}
+                toggleHint={t("toggleHint")}
+              />
+              <div className={s.tableWrap}>
+                <table className={s.table}>
+                  <thead>
+                    <tr>
+                      <th>{t("colYear")}</th>
+                      <th className={s.num}>{t("colRevenue")}</th>
+                      <th className={s.num}>{t("colOrders")}</th>
+                      <th className={s.num}>{t("colVsPrior")}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {[...byYear].reverse().map((y) => {
+                      const prev = byYear.find((p) => p.year === y.year - 1) ?? null;
+                      // The running year is compared with the same months last year.
+                      const base = prev ? (y.partial ? yearToDate(prev, curMonth) : prev.revenue) : null;
+                      const change = base && base > 0 && !y.pricesMissing && !prev?.pricesMissing ? (y.revenue - base) / base : null;
+                      return (
+                        <tr key={y.year}>
+                          <td>
+                            {y.year}
+                            {y.partial ? <span className={s.statSub}> · {t("toDateThrough", { m: monthNames[curMonth - 1] })}</span> : null}
+                            {y.pricesMissing ? <span className={s.statSub}> · {t("pricesMissingShort")}</span> : null}
+                          </td>
+                          <td className={s.num}>{fmtUsd(y.revenue, lang)}</td>
+                          <td className={s.num}>{y.orders}</td>
+                          <td className={s.num} style={change === null ? undefined : { color: change >= 0 ? "var(--sage-700)" : "#b4532a" }}>
+                            {change === null ? "—" : `${change >= 0 ? "+" : ""}${fmtPct(change, lang)}`}
+                            {change !== null && y.partial ? <span className={s.statSub}> {t("sameMonths")}</span> : null}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          ) : null}
 
           <h2 id="new" className={s.h2}>{t("newTitle")}</h2>
           <p className={s.note}>{nc?.canTellReturning ? t("newLedeSplit", { n: lookback }) : t("newLede", { n: lookback })}</p>
