@@ -366,6 +366,15 @@ export type QuoteLineItem = {
   description: string;
   quantity: number;
   unitPrice: number;
+  /** Which scenario this row came from. Present = the row joins the
+   *  scenario chooser in the quote window's strip, so the person looking
+   *  at the document decides whether the customer sees it. Absent = an
+   *  ordinary row that is always on the sheet. */
+  scenarioName?: string;
+  /** false renders the row hidden — it is on the sheet, ready to be
+   *  ticked, but out of the table and out of the Total until it is.
+   *  Absent means shown, which is every caller that predates this. */
+  selected?: boolean;
 };
 
 export function buildQuoteHtml(args: {
@@ -404,11 +413,6 @@ export function buildQuoteHtml(args: {
   // Whether the popup's Save button should be active. False = no workflow
   // context, so we render a disabled, explanatory pill instead.
   saveEnabled: boolean;
-  /** Start the grand Total collapsed. A multi-scenario quote puts one row
-   *  per volume on the sheet, and 1,500 bottles plus 7,380 bottles is not a
-   *  figure anybody quotes — the row and its toggle stay, it just opens
-   *  hidden. Absent/false keeps the long-standing behaviour. */
-  hideTotal?: boolean;
   /** The line under the PharmaCenter wordmark. It was hardcoded "Bulk
    *  Quote", so a Contract Packaging or Finished Product quote went to the
    *  customer describing itself as bulk. Defaults to "Quote" rather than
@@ -427,14 +431,18 @@ export function buildQuoteHtml(args: {
     maximumFractionDigits: 2,
   });
 
+  // Unticked scenario rows are on the sheet but out of the table, so they
+  // are out of the Total too — the script below keeps the two in step as
+  // the chooser is used.
   const total = args.lineItems.reduce(
-    (sum, li) => sum + li.unitPrice * li.quantity,
+    (sum, li) =>
+      li.selected === false ? sum : sum + li.unitPrice * li.quantity,
     0,
   );
 
   const itemRowsHtml = args.lineItems
     .map((li, idx) => `
-      <tr data-row>
+      <tr data-row${li.scenarioName ? ` data-scenario="${htmlEscape(li.scenarioName)}"` : ""}${li.selected === false ? ' class="q-items__row--off"' : ""}>
         <td class="q-items__item" contenteditable="true">${htmlEscape(li.itemRef || `ITEM ${idx + 1}`)}</td>
         <td class="q-items__desc" contenteditable="true">${htmlEscape(li.description)}</td>
         <td class="q-items__qty" contenteditable="true" data-qty>${li.quantity.toLocaleString("en-US")}</td>
@@ -787,6 +795,19 @@ export function buildQuoteHtml(args: {
   }
   .q-totals__toggle input { margin: 0; cursor: pointer; }
   .q-totals--hidden { visibility: hidden; }
+  /* An unticked scenario row. display:none keeps it out of the table, the
+     Total and the printed page while leaving it in the document, so
+     ticking it back puts it where it was -- edits included. */
+  .q-items__row--off { display: none; }
+  /* Scenario chooser, in the editor strip beside the version chips. Same
+     chrome as everything else up there, so it is hidden in print. */
+  .q-scen { display: inline-flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .q-scen__item {
+    display: inline-flex; align-items: center; gap: 5px;
+    font-size: 12px; font-weight: 600; color: var(--teal-900);
+    cursor: pointer; user-select: none;
+  }
+  .q-scen__item input { margin: 0; cursor: pointer; }
 
   /* Version tab bar -------------------------------------------------
      Excel-style strip above the quote sheet. Each chip is one saved
@@ -907,6 +928,7 @@ export function buildQuoteHtml(args: {
     <span class="q-tabs__label">Versions</span>
     <span id="q-tabs-chips" style="display:inline-flex; gap:6px; flex-wrap:wrap;"></span>
     <button type="button" class="q-tabs__chip q-tabs__add" id="q-tabs-add">+ New version</button>
+    <span class="q-scen" id="q-scen" style="display:none;"></span>
     <span class="q-tabs__hint">Editable — click any field</span>
     <span class="q-tabs__status" id="q-tabs-status"></span>
     <button type="button" class="q-tabs__print" id="q-print-btn" title="Open the browser print dialog — choose Save as PDF to download.">Print / PDF</button>
@@ -966,7 +988,7 @@ Davie, FL 33331
           <input type="checkbox" id="q-show-total" checked />
           <span>Show total</span>
         </label>
-        <dl class="q-totals__inner q-totals__grand${args.hideTotal ? " q-totals--hidden" : ""}" id="q-totals-dl">
+        <dl class="q-totals__inner q-totals__grand" id="q-totals-dl">
           <dt>Total</dt>
           <dd data-total>${htmlEscape(fmtMoney.format(total))}</dd>
         </dl>
@@ -1048,8 +1070,18 @@ Davie, FL 33331
         return isFinite(n) ? n : 0;
       }
 
+      // Every row that is currently ON the sheet. An unticked scenario is
+      // still in the DOM -- it just is not part of this quote.
+      function visibleRows() {
+        return Array.prototype.slice
+          .call(document.querySelectorAll("[data-row]"))
+          .filter(function (r) {
+            return !r.classList.contains("q-items__row--off");
+          });
+      }
+
       function recompute() {
-        var rows = document.querySelectorAll("[data-row]");
+        var rows = visibleRows();
         var total = 0;
         rows.forEach(function (row) {
           var qtyCell = row.querySelector("[data-qty]");
@@ -1082,6 +1114,83 @@ Davie, FL 33331
       // innerHTML is replaced wholesale, so the old DOM nodes (and their
       // event listeners) are gone. We extract the wiring into a function
       // that runs both on initial load and after every tab swap.
+      // ITEM 1, ITEM 2 ... over the rows that are actually showing, so
+      // ticking a scenario off does not leave a gap in the numbering. A
+      // hand-typed ref ("TOLLING") is left exactly as the user wrote it.
+      function renumberRows() {
+        visibleRows().forEach(function (row, i) {
+          var cell = row.querySelector(".q-items__item");
+          if (!cell) return;
+          var ref = (cell.textContent || "").trim();
+          var tail = ref.slice(5);
+          var isDefaultRef =
+            ref.slice(0, 5).toUpperCase() === "ITEM " &&
+            tail.length > 0 &&
+            String(Number(tail)) === tail;
+          if (isDefaultRef) {
+            cell.textContent = "ITEM " + (i + 1);
+          }
+        });
+      }
+
+      function setTotalVisible(on) {
+        var dl = document.getElementById("q-totals-dl");
+        var cb = document.getElementById("q-show-total");
+        if (!dl) return;
+        if (on) dl.classList.remove("q-totals--hidden");
+        else dl.classList.add("q-totals--hidden");
+        if (cb) cb.checked = on;
+      }
+
+      function afterScenarioChange() {
+        renumberRows();
+        // Several volumes on one sheet: adding 1,500 bottles to 7,380 is
+        // not a figure anybody quotes, so the Total steps aside. Show
+        // total brings it back for whoever wants it.
+        setTotalVisible(visibleRows().length <= 1);
+        recompute();
+      }
+
+      // Build the strip's scenario chooser from the rows the sheet carries.
+      // Rebuilt on every tab swap, because each version holds its own rows
+      // and its own ticks. Fewer than two scenario rows = nothing to choose
+      // between, so the chooser stays out of the way entirely.
+      function buildScenarioChooser() {
+        var host = document.getElementById("q-scen");
+        if (!host) return;
+        host.innerHTML = "";
+        var rows = Array.prototype.slice.call(
+          document.querySelectorAll("[data-row][data-scenario]"),
+        );
+        if (rows.length < 2) {
+          host.style.display = "none";
+          return;
+        }
+        host.style.display = "inline-flex";
+        var lab = document.createElement("span");
+        lab.className = "q-tabs__label";
+        lab.textContent = "Scenarios";
+        host.appendChild(lab);
+        rows.forEach(function (row) {
+          var wrap = document.createElement("label");
+          wrap.className = "q-scen__item";
+          wrap.title = "Show this scenario as a line on the quote";
+          var cb = document.createElement("input");
+          cb.type = "checkbox";
+          cb.checked = !row.classList.contains("q-items__row--off");
+          cb.addEventListener("change", function () {
+            if (cb.checked) row.classList.remove("q-items__row--off");
+            else row.classList.add("q-items__row--off");
+            afterScenarioChange();
+          });
+          var txt = document.createElement("span");
+          txt.textContent = row.getAttribute("data-scenario") || "Scenario";
+          wrap.appendChild(cb);
+          wrap.appendChild(txt);
+          host.appendChild(wrap);
+        });
+      }
+
       function bindSheetHandlers() {
         document.querySelectorAll("[data-qty]").forEach(function (el) {
           el.addEventListener("input", recompute);
@@ -1091,13 +1200,19 @@ Davie, FL 33331
           el.addEventListener("input", recompute);
           el.addEventListener("blur", function () { reformatCell(el, "price"); recompute(); });
         });
+        buildScenarioChooser();
+        renumberRows();
         var showTotalCb = document.getElementById("q-show-total");
         var totalsDl = document.getElementById("q-totals-dl");
         if (showTotalCb && totalsDl) {
-          // Restore the checkbox state from the dl: if data-total-hidden
-          // is "1" the dl should start hidden and the box unchecked.
-          var startHidden = totalsDl.classList.contains("q-totals--hidden");
-          showTotalCb.checked = !startHidden;
+          // More than one row showing: the sum of two volumes is not a
+          // quote, so it opens hidden. One row: honour whatever this
+          // sheet was saved with.
+          if (visibleRows().length > 1) {
+            setTotalVisible(false);
+          } else {
+            setTotalVisible(!totalsDl.classList.contains("q-totals--hidden"));
+          }
           showTotalCb.addEventListener("change", function () {
             if (showTotalCb.checked) {
               totalsDl.classList.remove("q-totals--hidden");

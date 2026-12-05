@@ -3622,11 +3622,11 @@ export default function BottleCostingBoard({
   }, [workflowId]);
 
   // ---------- Multi-scenario quote ----------
-  // One quote, several volumes. Off by default, the sheet carries the
-  // scenario on screen — which is what every quote issued before this did.
-  // Ticked, you choose which of this product's pills land on the sheet and
-  // each becomes its own row, priced on its OWN state rather than on
-  // whichever one the board happens to be showing.
+  // One quote, several volumes. Every scenario on this product is priced
+  // and handed to the quote window as its own row; only the one you were
+  // looking at starts ticked. Which of them the customer actually sees is
+  // decided THERE, on the document, where you can see what you are doing —
+  // not here, where you would be picking blind.
   const BASE_SCENARIO_KEY = "__base__";
   type ScenarioQuoteRow = {
     key: string;
@@ -3634,18 +3634,15 @@ export default function BottleCostingBoard({
     qty: number | null;
     sale: number | null;
   };
-  const [multiScenario, setMultiScenario] = useState(false);
-  const [pickedScenarios, setPickedScenarios] = useState<string[]>([]);
-
   /**
    * Base + this product's scenarios, each run through the model on its own
    * state. composeActive() is what reconciles the saved scenarios with the
    * live edits in `st`, so the chooser and the board can never disagree
    * about what a scenario currently says.
    *
-   * Deliberately not a memo: it is called while the chooser is open and
-   * once more as it opens, and re-running the whole costing N times on
-   * every keystroke of a board nobody is quoting from is wasted work.
+   * Deliberately not a memo: it is called once, when a quote is issued.
+   * Re-running the whole costing N times on every keystroke of a board
+   * nobody is quoting from would be wasted work.
    */
   const priceScenarios = (): ScenarioQuoteRow[] => {
     const bundle = composeActive();
@@ -3668,19 +3665,6 @@ export default function BottleCostingBoard({
       sale: computeBottleCosting(inputsForState(x.state)).salePerUnit,
     }));
   };
-
-  const scenarioRows = useMemo(
-    () => (multiScenario ? priceScenarios() : []),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [
-      multiScenario,
-      st,
-      activeScenarioId,
-      quantity,
-      finishedProduct,
-      bulkTabCost,
-    ],
-  );
 
   /**
    * A quote row's description. Scenario names are internal shorthand —
@@ -3705,56 +3689,32 @@ export default function BottleCostingBoard({
    * built to prevent, and it would go out to a customer.
    */
   const issueQuote = useCallback(() => {
-    const chosen = multiScenario
-      ? scenarioRows.filter((x) => pickedScenarios.includes(x.key))
-      : null;
-
-    let lineItems: QuoteLineItem[];
-    if (chosen) {
-      const priced = chosen.filter(
-        (x) => x.sale !== null && x.qty !== null && x.qty > 0,
+    // Every scenario that HAS a price goes onto the sheet. One with no
+    // price or no quantity is left off rather than shown at zero — the
+    // same rule the totals follow — and it simply never appears in the
+    // quote window's chooser.
+    const activeKey = activeScenarioId ?? BASE_SCENARIO_KEY;
+    const rows = priceScenarios().filter(
+      (x) => x.sale !== null && x.qty !== null && x.qty > 0,
+    );
+    if (!rows.some((x) => x.key === activeKey)) {
+      window.alert(
+        r.costPerUnit === null
+          ? "No price yet — the costing is incomplete. Resolve the flagged component lines and enter bottles per minute first."
+          : "No price yet — enter a margin percentage.",
       );
-      if (priced.length === 0) {
-        window.alert(
-          "Nothing to quote — tick at least one scenario that has both a quantity and a price.",
-        );
-        return;
-      }
-      // A scenario that cannot be priced is left off rather than shown at
-      // zero — the same rule the totals follow.
-      const skipped = chosen.filter((x) => !priced.includes(x));
-      if (skipped.length > 0) {
-        const ok = window.confirm(
-          `${skipped.length === 1 ? "This scenario has" : "These scenarios have"} no price and will be left off the quote:\n\n` +
-            skipped.map((x) => `  • ${x.name}`).join("\n") +
-            `\n\nIssue the quote with the other ${priced.length}?`,
-        );
-        if (!ok) return;
-      }
-      lineItems = priced.map((x, idx) => ({
-        itemRef: `ITEM ${idx + 1}`,
-        description: quoteRowDescription(x.name),
-        quantity: x.qty!,
-        unitPrice: x.sale!,
-      }));
-    } else {
-      if (r.salePerUnit === null) {
-        window.alert(
-          r.costPerUnit === null
-            ? "No price yet — the costing is incomplete. Resolve the flagged component lines and enter bottles per minute first."
-            : "No price yet — enter a margin percentage.",
-        );
-        return;
-      }
-      lineItems = [
-        {
-          itemRef: "ITEM 1",
-          description: productName,
-          quantity: qty ?? 0,
-          unitPrice: r.salePerUnit,
-        },
-      ];
+      return;
     }
+    const lineItems: QuoteLineItem[] = rows.map((x, idx) => ({
+      itemRef: `ITEM ${idx + 1}`,
+      description: quoteRowDescription(x.name),
+      quantity: x.qty!,
+      unitPrice: x.sale!,
+      scenarioName: x.name,
+      // The scenario you were looking at is the quote; the rest are
+      // there to be ticked on.
+      selected: x.key === activeKey,
+    }));
     const backUrl =
       typeof window !== "undefined"
         ? `${window.location.origin}/workflow/${workflowId}`
@@ -3768,10 +3728,6 @@ export default function BottleCostingBoard({
       preparerName: "",
       preparerEmail: "",
       lineItems,
-      // Several volumes on one sheet: their sum is not a figure anybody
-      // quotes, so the Total opens collapsed. The toggle still works for
-      // the reader who wants it.
-      hideTotal: lineItems.length > 1,
       backUrl,
       backLabel: `Back to workflow (${quoteNumber})`,
       initialTabs: issuedQuotesRef.current,
@@ -3804,9 +3760,9 @@ export default function BottleCostingBoard({
     customerContact,
     customerEmail,
     finishedProduct,
-    multiScenario,
-    scenarioRows,
-    pickedScenarios,
+    st,
+    activeScenarioId,
+    quantity,
   ]);
 
   /**
@@ -6617,126 +6573,6 @@ export default function BottleCostingBoard({
           })()
         )}
       </div>
-
-      {/* ---------- Multi-scenario quote ----------
-          Only with scenarios on the board: with a single pill there is
-          nothing to choose between, so the option stays out of the way. */}
-      {(st.scenarios ?? []).length > 0 && (
-        <div
-          className="bc-noprint"
-          style={{
-            display: "flex",
-            flexDirection: "column",
-            alignItems: "flex-end",
-            gap: 10,
-            padding: multiScenario ? "12px 14px" : 0,
-            marginBottom: 10,
-            border: multiScenario ? "1px solid var(--line, #e3dcc9)" : "none",
-            borderRadius: 10,
-            background: multiScenario ? "var(--paper, #fffdf8)" : "transparent",
-          }}
-        >
-          <label
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: 8,
-              fontSize: 13,
-              fontWeight: 600,
-              color: "var(--teal-900, #0f4a56)",
-              cursor: "pointer",
-            }}
-          >
-            <input
-              type="checkbox"
-              checked={multiScenario}
-              onChange={(e) => {
-                const on = e.target.checked;
-                setMultiScenario(on);
-                // Opens with every scenario that HAS a price ticked — you
-                // turned this on to show more than one. Untick from there.
-                if (on)
-                  setPickedScenarios(
-                    priceScenarios()
-                      .filter(
-                        (x) => x.sale !== null && x.qty !== null && x.qty > 0,
-                      )
-                      .map((x) => x.key),
-                  );
-              }}
-            />
-            Multi-scenario quote
-          </label>
-          {multiScenario && (
-            <>
-              <div style={{ fontSize: 12.5, opacity: 0.75 }}>
-                Each ticked scenario becomes its own row on the quote, at its
-                own quantity and price.
-              </div>
-              <div
-                style={{ display: "flex", flexDirection: "column", gap: 7 }}
-              >
-                {scenarioRows.map((row) => {
-                  // No price or no quantity is not a row we can put in
-                  // front of a customer, so it cannot be ticked.
-                  const blocked =
-                    row.sale === null || row.qty === null || row.qty <= 0;
-                  return (
-                    <label
-                      key={row.key}
-                      style={{
-                        display: "flex",
-                        alignItems: "baseline",
-                        gap: 12,
-                        fontSize: 13,
-                        opacity: blocked ? 0.55 : 1,
-                        cursor: blocked ? "not-allowed" : "pointer",
-                      }}
-                    >
-                      <input
-                        type="checkbox"
-                        checked={pickedScenarios.includes(row.key) && !blocked}
-                        disabled={blocked}
-                        onChange={() =>
-                          setPickedScenarios((prev) =>
-                            prev.includes(row.key)
-                              ? prev.filter((k) => k !== row.key)
-                              : [...prev, row.key],
-                          )
-                        }
-                      />
-                      <span style={{ fontWeight: 600, minWidth: 130 }}>
-                        {row.name}
-                      </span>
-                      <span
-                        style={{
-                          fontVariantNumeric: "tabular-nums",
-                          minWidth: 70,
-                          textAlign: "right",
-                        }}
-                      >
-                        {row.qty !== null
-                          ? Math.round(row.qty).toLocaleString("en-US")
-                          : "—"}
-                      </span>
-                      <span
-                        style={{
-                          fontVariantNumeric: "tabular-nums",
-                          fontWeight: 600,
-                          minWidth: 80,
-                          textAlign: "right",
-                        }}
-                      >
-                        {row.sale !== null ? money(row.sale, 3) : "no price"}
-                      </span>
-                    </label>
-                  );
-                })}
-              </div>
-            </>
-          )}
-        </div>
-      )}
 
       {/* ---------- Action bar ----------
           Mirrors the pricing calculator's bar, because for this workflow
