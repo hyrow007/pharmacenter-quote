@@ -93,6 +93,7 @@ import type {
   BulkTabOption,
   IssuedQuoteTab,
   PricingSnapshot,
+  QuoteScenarioOption,
 } from "@/lib/workflows";
 import { suggestParts } from "@/lib/suggestParts";
 import {
@@ -3381,116 +3382,134 @@ export default function SachetCostingBoard({
   const bundlingFromForm = (spec?.bundlingRequired ?? "") === "yes";
   const bundlingOn = st.bundlingRequired ?? bundlingFromForm;
 
-  const inputs: SachetCostingInputs = useMemo(
-    () => ({
-      quantity: qty,
+  /**
+   * Costing inputs for ANY scenario's state, not only the one on screen.
+   *
+   * This lived inline in a useMemo over `st`, so the board could only ever
+   * price what it was displaying — which is why a quote issued from here
+   * carried the active scenario alone. Same arithmetic, now callable for a
+   * scenario the user is not looking at.
+   *
+   * Pure: reads nothing but its argument and the props above it.
+   */
+  function inputsForState(s: SavedState): SachetCostingInputs {
+    const packoutOn = s.packoutRequired ?? packoutFromForm;
+    const bundlingOn = s.bundlingRequired ?? bundlingFromForm;
+    const q = s.quantityOverride ?? quantity;
+    return {
+      quantity: q,
       // The Bulk-tab cost is derived on read, never stored on the line.
       bom: finishedProduct
-        ? st.bom.map((l) =>
+        ? s.bom.map((l) =>
             l.costSource === "Bulk tab"
               ? { ...l, bulkTabCostPerUnit: bulkCostOf(l) }
               : l,
           )
-        : st.bom,
+        : s.bom,
       labor: {
-        sachetsPerMinute: st.sachetsPerMinute,
-        machines: st.machines,
-        speedPenaltyPct: st.speedPenaltyPct,
-        sachetsPerUnit: st.sachetsPerUnit,
+        sachetsPerMinute: s.sachetsPerMinute,
+        machines: s.machines,
+        speedPenaltyPct: s.speedPenaltyPct,
+        sachetsPerUnit: s.sachetsPerUnit,
         // No off-line printing = no printing hours, whatever speed is
         // stored from an earlier Yes.
         // Never an off-line printing station on sachets.
         printingSpeed: null,
-        packoutSpeed: packoutOn ? st.packoutSpeed : null,
-        cartoningSpeed: st.cartoningSpeed,
-        bundlingSpeed: bundlingOn ? st.bundlingSpeed : null,
+        packoutSpeed: packoutOn ? s.packoutSpeed : null,
+        cartoningSpeed: s.cartoningSpeed,
+        bundlingSpeed: bundlingOn ? s.bundlingSpeed : null,
         setup: {
-          hours: st.setupHours,
-          leaders: st.setupLeaders,
-          operators: st.setupOperators,
+          hours: s.setupHours,
+          leaders: s.setupLeaders,
+          operators: s.setupOperators,
         },
         // Every quantity-driven phase passes null hours: the speed-and-crew
         // derivation is the only source, so a stale stored figure can never
         // outrank the inputs the user can actually see.
         line: {
           hours: null,
-          leaders: st.prodLeaders,
-          operators: st.prodOperators,
+          leaders: s.prodLeaders,
+          operators: s.prodOperators,
         },
         printing: {
           hours: null,
-          leaders: st.printingLeaders,
-          operators: st.printingOperators,
+          leaders: s.printingLeaders,
+          operators: s.printingOperators,
         },
         packout: {
           hours: null,
-          leaders: st.packoutLeaders,
-          operators: st.packoutOperators,
+          leaders: s.packoutLeaders,
+          operators: s.packoutOperators,
         },
         cartoning: {
           hours: null,
-          leaders: st.cartoningLeaders,
-          operators: st.cartoningOperators,
+          leaders: s.cartoningLeaders,
+          operators: s.cartoningOperators,
         },
         bundling: {
           hours: null,
-          leaders: st.bundlingLeaders,
-          operators: st.bundlingOperators,
+          leaders: s.bundlingLeaders,
+          operators: s.bundlingOperators,
         },
         cleaning: {
-          hours: st.cleaningHours,
-          leaders: st.cleaningLeaders,
-          operators: st.cleaningOperators,
+          hours: s.cleaningHours,
+          leaders: s.cleaningLeaders,
+          operators: s.cleaningOperators,
         },
-        leaderRate: st.leaderRate,
-        operatorRate: st.operatorRate,
+        leaderRate: s.leaderRate,
+        operatorRate: s.operatorRate,
         // These were in SavedState and on the Pay Rates card from the start,
         // but never made it into this mapping — so the tax and workers'-comp
         // cells were editable and inert, and every burdened rate quietly used
         // the 8.5 / 4 defaults no matter what was typed. Caught while chasing
         // an unrelated build failure.
-        leaderTaxPct: st.leaderTaxPct,
-        leaderWcPct: st.leaderWcPct,
-        operatorTaxPct: st.operatorTaxPct,
-        operatorWcPct: st.operatorWcPct,
+        leaderTaxPct: s.leaderTaxPct,
+        leaderWcPct: s.leaderWcPct,
+        operatorTaxPct: s.operatorTaxPct,
+        operatorWcPct: s.operatorWcPct,
       },
       overhead: {
-        rentLease: st.overheadRent,
-        indirectLabor: st.overheadIndirect,
-        other: st.overheadOther,
-        workingDaysPerMonth: st.workingDaysPerMonth,
+        rentLease: s.overheadRent,
+        indirectLabor: s.overheadIndirect,
+        other: s.overheadOther,
+        workingDaysPerMonth: s.workingDaysPerMonth,
         // v74.1: the SAVED rate wins over the live plant rate, exactly as the
         // saved overhead rows win over the plant defaults. A costing that has
         // been saved was priced against a particular rate and has to keep
         // reproducing it; re-pricing somebody's saved job because a rent band
         // stepped is the thing the snapshot exists to prevent.
         //
-        // st.leasePerRunDay is seeded from the fetch on a job that has none, so
+        // s.leasePerRunDay is seeded from the fetch on a job that has none, so
         // on a fresh board this is the live rate and on a saved one it is the
         // rate that job was costed with.
-        leasePerRunDay: st.leasePerRunDay ?? overheadMeta?.leasePerRunDay ?? null,
+        leasePerRunDay: s.leasePerRunDay ?? overheadMeta?.leasePerRunDay ?? null,
         indirectPerRunDay:
-          st.indirectPerRunDay ?? overheadMeta?.indirectPerRunDay ?? null,
+          s.indirectPerRunDay ?? overheadMeta?.indirectPerRunDay ?? null,
         otherPerRunDay:
-          st.otherPerRunDay ?? overheadMeta?.otherPerRunDay ?? null,
+          s.otherPerRunDay ?? overheadMeta?.otherPerRunDay ?? null,
       },
       // Toggled off, the model sees empty lists — the job carries no testing
       // dollars. The typed rows stay in state so switching back on restores
       // them instead of punishing a mis-click with retyping.
-      labTesting: st.labTestingEnabled
+      labTesting: s.labTestingEnabled
         ? {
-            rawMaterials: st.labTestRm,
-            finishedProduct: st.labTestFp,
+            rawMaterials: s.labTestRm,
+            finishedProduct: s.labTestFp,
           }
         : { rawMaterials: [], finishedProduct: [] },
       pricing: {
-        marginPct: st.marginPct,
-        marginMode: st.marginMode,
-        hosCommissionPct: st.hosCommissionPct,
-        repCommissionPct: st.repCommissionPct,
+        marginPct: s.marginPct,
+        marginMode: s.marginMode,
+        hosCommissionPct: s.hosCommissionPct,
+        repCommissionPct: s.repCommissionPct,
       },
-    }),
-    [st, qty, packoutOn, bundlingOn, finishedProduct, bulkTabCost],
+    };
+  }
+
+  const inputs: SachetCostingInputs = useMemo(
+    () => inputsForState(st),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [st, qty, packoutOn, bundlingOn, finishedProduct, bulkTabCost, quantity],
   );
 
   const r = useMemo(() => computeSachetCosting(inputs), [inputs]);
@@ -3722,7 +3741,19 @@ export default function SachetCostingBoard({
           const res = await fetch(`/api/workflows/${workflowId}`, {
             method: "PUT",
             headers: { "content-type": "application/json" },
-            body: JSON.stringify({ state: { issuedQuotes: cleanTabs } }),
+            // The scenarios ride along with the versions, so reopening
+            // one from the workflow page offers the same choices. Omitted
+            // when this board has not issued anything this session —
+            // the PUT merges shallowly, so leaving the key out keeps
+            // whatever was stored before rather than wiping it.
+            body: JSON.stringify({
+              state: {
+                issuedQuotes: cleanTabs,
+                ...(lastScenarioOptionsRef.current.length
+                  ? { quoteScenarios: lastScenarioOptionsRef.current }
+                  : {}),
+              },
+            }),
           });
           if (!res.ok) throw new Error(`http_${res.status}`);
           setIssuedQuotes(cleanTabs);
@@ -3748,17 +3779,94 @@ export default function SachetCostingBoard({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [workflowId]);
 
+  // ---------- Multi-scenario quote ----------
+  // One quote, several volumes. Every scenario on this product is priced
+  // and handed to the quote window as its own row; only the one you were
+  // looking at starts ticked. Which of them the customer actually sees is
+  // decided THERE, on the document, where you can see what you are doing.
+  const BASE_SCENARIO_KEY = "__base__";
+  /** What the last Issue a Quote priced. Read by the save handler, which
+   *  was registered once on mount and so cannot see the live state. */
+  const lastScenarioOptionsRef = useRef<QuoteScenarioOption[]>([]);
+  type ScenarioQuoteRow = {
+    key: string;
+    name: string;
+    qty: number | null;
+    sale: number | null;
+  };
+
+  /**
+   * Base + this product's scenarios, each run through the model on its own
+   * state. composeActive() reconciles the saved scenarios with the live
+   * edits in `st`, so the quote and the board cannot disagree.
+   *
+   * Not a memo: it is called once, when a quote is issued.
+   */
+  const priceScenarios = (): ScenarioQuoteRow[] => {
+    const bundle = composeActive();
+    const states: { key: string; name: string; state: SavedState }[] = [
+      {
+        key: BASE_SCENARIO_KEY,
+        name: bundle.baseName || "Base",
+        state: { ...(bundle as SavedState), scenarios: [] },
+      },
+      ...(bundle.scenarios ?? []).map((sc) => ({
+        key: sc.id,
+        name: sc.name || "Scenario",
+        state: { ...(sc.state as SavedState), scenarios: [] },
+      })),
+    ];
+    return states.map((x) => {
+      const res = computeSachetCosting(inputsForState(x.state));
+      return {
+        key: x.key,
+        name: x.name,
+        qty: x.state.quantityOverride ?? quantity,
+        sale: res.salePerUnit,
+      };
+    });
+  };
+
+  /**
+   * A quote row's description. Scenario names are internal shorthand —
+   * "Scenario 2" tells a customer nothing — so a default name is dropped
+   * and the rows are told apart by their quantity, which is exactly what a
+   * volume break is. A renamed scenario was named on purpose, so it rides
+   * along.
+   */
+  const quoteRowDescription = (name: string) => {
+    const n = (name || "").trim();
+    if (!n || n === "Base" || /^Scenario \d+$/.test(n)) return productName;
+    const prod = (productName || "").trim();
+    if (!prod) return n;
+    // These boards get used with a scenario per PRODUCT, renamed to the
+    // product it prices. Joining the two then prints the same words twice
+    // ("Vitamin A 5,000 IU — Vitamin A 5,000 IU"), so when one contains
+    // the other the fuller of the two is the description.
+    if (prod.includes(n) || n.includes(prod)) {
+      return prod.length >= n.length ? prod : n;
+    }
+    return `${prod} — ${n}`;
+  };
+
   /**
    * Issue a Quote — same customer-facing document the pricing calculator
-   * produces, so a bottles quote and a bulk quote are indistinguishable to
-   * the customer. One line item: this job, at the computed price.
+   * produces. One line item per scenario being quoted: the one on screen
+   * starts ticked, the rest are on the sheet ready to be ticked on.
    *
    * Refuses when there is no price. Issuing a quote with a blank or zero
    * price is exactly the silent-wrong-number failure the whole model is
    * built to prevent, and it would go out to a customer.
    */
   const issueQuote = useCallback(() => {
-    if (r.salePerUnit === null) {
+    // Every scenario that HAS a price goes onto the sheet. One with no
+    // price or no quantity is left off rather than shown at zero — the
+    // same rule the totals follow.
+    const activeKey = activeScenarioId ?? BASE_SCENARIO_KEY;
+    const rows = priceScenarios().filter(
+      (x) => x.sale !== null && x.qty !== null && x.qty > 0,
+    );
+    if (!rows.some((x) => x.key === activeKey)) {
       window.alert(
         r.costPerUnit === null
           ? "No price yet — the costing is incomplete. Resolve the flagged component lines and enter the line speeds first."
@@ -3766,14 +3874,35 @@ export default function SachetCostingBoard({
       );
       return;
     }
-    const lineItems: QuoteLineItem[] = [
-      {
-        itemRef: "ITEM 1",
-        description: productName,
-        quantity: qty ?? 0,
-        unitPrice: r.salePerUnit,
-      },
-    ];
+    // The pills read "<name> — <qty>", and the chooser should read the
+    // same. It is normal for several scenarios to share a name and differ
+    // only by volume (the same product at 5,000 and at 10,000), and the
+    // sheet's chooser keys on this string — so a bare name would collapse
+    // nine scenarios into four tick boxes pointing at the wrong rows. A
+    // collision that survives even the quantity gets a counter.
+    const seenLabels = new Map<string, number>();
+    const labelled = rows.map((x) => {
+      const base = `${x.name} — ${Math.round(x.qty!).toLocaleString("en-US")}`;
+      const n = (seenLabels.get(base) ?? 0) + 1;
+      seenLabels.set(base, n);
+      return { ...x, label: n === 1 ? base : `${base} (${n})` };
+    });
+    lastScenarioOptionsRef.current = labelled.map((x) => ({
+      name: x.label,
+      description: quoteRowDescription(x.name),
+      quantity: x.qty!,
+      unitPrice: x.sale!,
+    }));
+    const lineItems: QuoteLineItem[] = labelled.map((x, idx) => ({
+      itemRef: `ITEM ${idx + 1}`,
+      description: quoteRowDescription(x.name),
+      quantity: x.qty!,
+      unitPrice: x.sale!,
+      scenarioName: x.label,
+      // The scenario you were looking at is the quote; the rest are
+      // there to be ticked on.
+      selected: x.key === activeKey,
+    }));
     const backUrl =
       typeof window !== "undefined"
         ? `${window.location.origin}/workflow/${workflowId}`
@@ -3787,6 +3916,9 @@ export default function SachetCostingBoard({
       preparerName: "",
       preparerEmail: "",
       lineItems,
+      scenarioOptions: lastScenarioOptionsRef.current,
+      // Volumes of one job, not items bought together.
+      rowsAreAlternatives: true,
       backUrl,
       backLabel: `Back to workflow (${quoteNumber})`,
       initialTabs: issuedQuotesRef.current,
@@ -3818,6 +3950,10 @@ export default function SachetCostingBoard({
     customerContact,
     customerEmail,
     finishedProduct,
+    st,
+    activeScenarioId,
+    quantity,
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   ]);
 
   /**
@@ -4235,7 +4371,7 @@ export default function SachetCostingBoard({
                               ? Math.round(q).toLocaleString("en-US")
                               : "—";
                           })()}
-                          {hoveredScenarioId === sc.id ? (
+                          {(
                             <span
                               role="button"
                               aria-label="Delete scenario"
@@ -4256,12 +4392,21 @@ export default function SachetCostingBoard({
                               style={{
                                 marginLeft: 8,
                                 fontWeight: 700,
-                                opacity: 0.75,
+                                // Revealed, not inserted. Appearing on
+                                // hover used to WIDEN the pill under the
+                                // cursor; on a strip that has wrapped onto
+                                // several rows that bumps the pointer off
+                                // the pill, the icons vanish again and the
+                                // row flickers instead of letting you
+                                // click ×. The space is always reserved.
+                                opacity: hoveredScenarioId === sc.id ? 0.75 : 0,
+                                pointerEvents:
+                                  hoveredScenarioId === sc.id ? "auto" : "none",
                               }}
                             >
                               ×
                             </span>
-                          ) : null}
+                          )}
                         </button>
                       );
                     })}

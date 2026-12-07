@@ -3690,10 +3690,20 @@ export default function BottleCostingBoard({
    * volume break is. A renamed scenario was named on purpose, so it rides
    * along.
    */
-  const quoteRowDescription = (name: string) =>
-    !name || name === "Base" || /^Scenario \d+$/.test(name)
-      ? productName
-      : `${productName} — ${name}`;
+  const quoteRowDescription = (name: string) => {
+    const n = (name || "").trim();
+    if (!n || n === "Base" || /^Scenario \d+$/.test(n)) return productName;
+    const prod = (productName || "").trim();
+    if (!prod) return n;
+    // These boards get used with a scenario per PRODUCT, renamed to the
+    // product it prices. Joining the two then prints the same words twice
+    // ("Vitamin A 5,000 IU — Vitamin A 5,000 IU"), so when one contains
+    // the other the fuller of the two is the description.
+    if (prod.includes(n) || n.includes(prod)) {
+      return prod.length >= n.length ? prod : n;
+    }
+    return `${prod} — ${n}`;
+  };
 
   /**
    * Issue a Quote — same customer-facing document the pricing calculator
@@ -3725,18 +3735,31 @@ export default function BottleCostingBoard({
     // Held for the save that follows: the popup posts its versions back
     // here, and this is what lets the workflow page offer the same
     // scenarios when one of them is reopened later.
-    lastScenarioOptionsRef.current = rows.map((x) => ({
-      name: x.name,
+    // The pills read "<name> — <qty>", and the chooser should read the
+    // same. It is normal for several scenarios to share a name and differ
+    // only by volume (the same product at 5,000 and at 10,000), and the
+    // sheet's chooser keys on this string — so a bare name would collapse
+    // nine scenarios into four tick boxes pointing at the wrong rows. A
+    // collision that survives even the quantity gets a counter.
+    const seenLabels = new Map<string, number>();
+    const labelled = rows.map((x) => {
+      const base = `${x.name} — ${Math.round(x.qty!).toLocaleString("en-US")}`;
+      const n = (seenLabels.get(base) ?? 0) + 1;
+      seenLabels.set(base, n);
+      return { ...x, label: n === 1 ? base : `${base} (${n})` };
+    });
+    lastScenarioOptionsRef.current = labelled.map((x) => ({
+      name: x.label,
       description: quoteRowDescription(x.name),
       quantity: x.qty!,
       unitPrice: x.sale!,
     }));
-    const lineItems: QuoteLineItem[] = rows.map((x, idx) => ({
+    const lineItems: QuoteLineItem[] = labelled.map((x, idx) => ({
       itemRef: `ITEM ${idx + 1}`,
       description: quoteRowDescription(x.name),
       quantity: x.qty!,
       unitPrice: x.sale!,
-      scenarioName: x.name,
+      scenarioName: x.label,
       // The scenario you were looking at is the quote; the rest are
       // there to be ticked on.
       selected: x.key === activeKey,
@@ -4272,7 +4295,7 @@ export default function BottleCostingBoard({
                               ? Math.round(q).toLocaleString("en-US")
                               : "—";
                           })()}
-                          {hoveredScenarioId === sc.id ? (
+                          {(
                             <span
                               role="button"
                               aria-label="Duplicate scenario"
@@ -4314,13 +4337,22 @@ export default function BottleCostingBoard({
                               style={{
                                 marginLeft: 8,
                                 fontWeight: 700,
-                                opacity: 0.75,
+                                // Revealed, not inserted. Appearing on
+                                // hover used to WIDEN the pill under the
+                                // cursor; on a strip that has wrapped onto
+                                // several rows that bumps the pointer off
+                                // the pill, the icons vanish again and the
+                                // row flickers instead of letting you
+                                // click ×. The space is always reserved.
+                                opacity: hoveredScenarioId === sc.id ? 0.75 : 0,
+                                pointerEvents:
+                                  hoveredScenarioId === sc.id ? "auto" : "none",
                               }}
                             >
                               ⧉
                             </span>
-                          ) : null}
-                          {hoveredScenarioId === sc.id ? (
+                          )}
+                          {(
                             <span
                               role="button"
                               aria-label="Delete scenario"
@@ -4341,12 +4373,21 @@ export default function BottleCostingBoard({
                               style={{
                                 marginLeft: 8,
                                 fontWeight: 700,
-                                opacity: 0.75,
+                                // Revealed, not inserted. Appearing on
+                                // hover used to WIDEN the pill under the
+                                // cursor; on a strip that has wrapped onto
+                                // several rows that bumps the pointer off
+                                // the pill, the icons vanish again and the
+                                // row flickers instead of letting you
+                                // click ×. The space is always reserved.
+                                opacity: hoveredScenarioId === sc.id ? 0.75 : 0,
+                                pointerEvents:
+                                  hoveredScenarioId === sc.id ? "auto" : "none",
                               }}
                             >
                               ×
                             </span>
-                          ) : null}
+                          )}
                         </button>
                       );
                     })}
