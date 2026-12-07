@@ -3828,25 +3828,22 @@ export default function SachetCostingBoard({
   };
 
   /**
-   * A quote row's description. Scenario names are internal shorthand —
-   * "Scenario 2" tells a customer nothing — so a default name is dropped
-   * and the rows are told apart by their quantity, which is exactly what a
-   * volume break is. A renamed scenario was named on purpose, so it rides
-   * along.
+   * A quote row's description.
+   *
+   * A DEFAULT name ("Base", "Scenario 2") is internal shorthand that tells
+   * a customer nothing, so those rows carry the product name and are told
+   * apart by their quantity — which is what a volume break is.
+   *
+   * A RENAMED scenario stands on its own. These boards get used with a
+   * scenario per product, duplicated from one another and renamed, and the
+   * board's productName is whichever product it started from — so joining
+   * the two printed the original next to the rename ("Vitamin A 5,000 IU —
+   * Evening Primrose Oil 500 mg"), naming the wrong product first. What
+   * you typed on the pill is what the row says.
    */
   const quoteRowDescription = (name: string) => {
     const n = (name || "").trim();
-    if (!n || n === "Base" || /^Scenario \d+$/.test(n)) return productName;
-    const prod = (productName || "").trim();
-    if (!prod) return n;
-    // These boards get used with a scenario per PRODUCT, renamed to the
-    // product it prices. Joining the two then prints the same words twice
-    // ("Vitamin A 5,000 IU — Vitamin A 5,000 IU"), so when one contains
-    // the other the fuller of the two is the description.
-    if (prod.includes(n) || n.includes(prod)) {
-      return prod.length >= n.length ? prod : n;
-    }
-    return `${prod} — ${n}`;
+    return !n || n === "Base" || /^Scenario \d+$/.test(n) ? productName : n;
   };
 
   /**
