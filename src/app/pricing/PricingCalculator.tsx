@@ -7,6 +7,7 @@ import { getBrowserClient } from "@/lib/supabase/client";
 import type {
   IssuedQuoteTab,
   PricingSnapshot,
+  QuoteScenarioOption,
   WorkflowState,
 } from "@/lib/workflows";
 import {
@@ -392,6 +393,13 @@ export function buildQuoteHtml(args: {
    *  can still have it ticked on: the row is built from the option on the
    *  spot. Absent/empty = no chooser, which is every caller that predates
    *  scenarios. */
+  /** True when the rows are ALTERNATIVES — the same job at different
+   *  volumes — rather than separate items being bought together. Adding
+   *  1,500 bottles to 7,380 is not a figure anybody quotes, so the Total
+   *  steps aside while more than one is showing. False (the default) is a
+   *  normal multi-item quote, where the Total is the point and nothing
+   *  touches it. */
+  rowsAreAlternatives?: boolean;
   scenarioOptions?: {
     name: string;
     description: string;
@@ -1175,10 +1183,9 @@ Davie, FL 33331
 
       function afterScenarioChange() {
         renumberRows();
-        // Several volumes on one sheet: adding 1,500 bottles to 7,380 is
-        // not a figure anybody quotes, so the Total steps aside. Show
-        // total brings it back for whoever wants it.
-        setTotalVisible(visibleRows().length <= 1);
+        // Only for alternatives. On an ordinary multi-item quote the
+        // Total is the whole point, so ticking a row never touches it.
+        if (rowsAreAlternatives) setTotalVisible(visibleRows().length <= 1);
         recompute();
       }
 
@@ -1348,10 +1355,10 @@ Davie, FL 33331
         var showTotalCb = document.getElementById("q-show-total");
         var totalsDl = document.getElementById("q-totals-dl");
         if (showTotalCb && totalsDl) {
-          // More than one row showing: the sum of two volumes is not a
-          // quote, so it opens hidden. One row: honour whatever this
-          // sheet was saved with.
-          if (visibleRows().length > 1) {
+          // Alternatives with more than one row showing: the sum of two
+          // volumes is not a quote, so it opens hidden. Otherwise honour
+          // whatever this sheet was saved with.
+          if (rowsAreAlternatives && visibleRows().length > 1) {
             setTotalVisible(false);
           } else {
             setTotalVisible(!totalsDl.classList.contains("q-totals--hidden"));
@@ -1395,6 +1402,7 @@ Davie, FL 33331
 
       var saveEnabled = ${args.saveEnabled ? "true" : "false"};
       var issuingNew = ${issuingNewJson};
+      var rowsAreAlternatives = ${args.rowsAreAlternatives ? "true" : "false"};
       // The workflow's quote number ("Q0062") and the rest of the document
       // title. The title is what the browser offers as the PDF filename, so
       // it has to follow the active version, not the sheet it was built with.
@@ -3339,6 +3347,10 @@ export default function PricingCalculator({
   // tab on the calculator becomes one line item on the quote — line item
   // description prefers a saved tab label, else the picked product name,
   // else "Tab N".
+  /** What the last Issue a Quote put on the sheet, for the save that
+   *  follows — the postMessage handler cannot see live state. */
+  const lastScenarioOptionsRef = useRef<QuoteScenarioOption[]>([]);
+
   const onIssueQuote = () => {
     // Snapshot the active tab so its latest in-flight edits show up.
     const current = snapshotCurrentTab();
@@ -3401,6 +3413,10 @@ export default function PricingCalculator({
         description: fullDesc,
         quantity: qty,
         unitPrice: r.salePerUnit,
+        // The tab's own name is what the chooser lists. Every tab stays
+        // ticked, which is what this quote has always printed -- the
+        // chooser only adds the ability to take one off.
+        scenarioName: desc,
       });
     });
 
@@ -3420,7 +3436,24 @@ export default function PricingCalculator({
       );
       if (!ok) return;
     }
+    // Two tabs can carry the same name, and the chooser keys on it -- a
+    // duplicate would point both tick boxes at one row. Disambiguate here
+    // rather than forbidding it on the strip, where a repeated name is the
+    // user's business.
+    const seenNames = new Map<string, number>();
+    for (const li of priced) {
+      const base = li.scenarioName || li.description;
+      const n = (seenNames.get(base) ?? 0) + 1;
+      seenNames.set(base, n);
+      li.scenarioName = n === 1 ? base : `${base} (${n})`;
+    }
     const lineItems: QuoteLineItem[] = priced;
+    lastScenarioOptionsRef.current = priced.map((li) => ({
+      name: li.scenarioName!,
+      description: li.description,
+      quantity: li.quantity,
+      unitPrice: li.unitPrice,
+    }));
 
     // Build an absolute URL for the in-document Back-to-workflow pill.
     // Blob-URL tabs have a blob: origin, so a relative href would 404 — we
@@ -3452,6 +3485,9 @@ export default function PricingCalculator({
       preparerName: preparerName ?? "",
       preparerEmail,
       lineItems,
+      // Lets a version issued earlier — which has no row for a tab added
+      // since — have that tab ticked onto it.
+      scenarioOptions: lastScenarioOptionsRef.current,
       backUrl,
       backLabel,
       initialTabs: initialTabsForPopup,
@@ -3570,6 +3606,12 @@ export default function PricingCalculator({
         const nextState: WorkflowState = {
           ...wfState,
           issuedQuotes: cleanTabs,
+          // Ride along with the versions so reopening one from the
+          // workflow page offers the same tabs. Left alone when nothing
+          // has been issued this session, rather than wiped.
+          ...(lastScenarioOptionsRef.current.length
+            ? { quoteScenarios: lastScenarioOptionsRef.current }
+            : {}),
         };
         // Persist on a detached task — postMessage handler doesn't await.
         (async () => {

@@ -3758,6 +3758,8 @@ export default function BottleCostingBoard({
       // version in the same popup have a scenario ticked onto it, since
       // that sheet has no row to un-hide.
       scenarioOptions: lastScenarioOptionsRef.current,
+      // Volumes of one job, not items bought together.
+      rowsAreAlternatives: true,
       backUrl,
       backLabel: `Back to workflow (${quoteNumber})`,
       initialTabs: issuedQuotesRef.current,
