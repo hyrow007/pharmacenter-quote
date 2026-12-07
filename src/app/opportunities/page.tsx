@@ -109,6 +109,11 @@ function OppRow({
               </span>
             ),
           )}
+          {r.brief_url ? (
+            <a className={s.chip} href={r.brief_url} target="_blank" rel="noopener noreferrer">
+              {t("brief")}
+            </a>
+          ) : null}
           {r.company && r.company !== r.name ? <div className={s.company}>{r.company}</div> : null}
         </div>
         <div className={`${s.dim} ${s.hideNarrow}`}>{r.classification ?? "—"}</div>
@@ -209,6 +214,7 @@ export default async function OpportunitiesPage() {
       quote_source: r.quote_source ?? null,
       outcome: r.outcome ?? null,
       outcome_reason: r.outcome_reason ?? null,
+      brief_url: null,
       latest_update_text: null,
     }));
     readAt = (lastOk?.[0] as { started_at: string } | undefined)?.started_at ?? null;
@@ -242,7 +248,8 @@ export default async function OpportunitiesPage() {
   const byDue = (a: Row, b: Row) => (a.next_follow_up! < b.next_follow_up! ? -1 : 1);
   const overdue = live.filter((i) => i.next_follow_up && i.next_follow_up < today).sort(byDue);
   const dueSoon = live.filter((i) => i.next_follow_up && i.next_follow_up >= today && i.next_follow_up <= weekOut).sort(byDue);
-  const unclassified = live.filter((i) => !i.classification);
+  // BD projects are not leads: Classification (Hot/Warm/Cold) does not apply.
+  const unclassified = live.filter((i) => !i.classification && !isBdGroup(i.group_title));
   const noOwner = live.filter((i) => i.owners.length === 0);
   // Every live BD project, follow-up date or not -- soonest due first, undated last.
   const bdGroupExists = items.some((i) => isBdGroup(i.group_title));

@@ -87,8 +87,9 @@ async function record(db: SupabaseClient, items: BoardItem[], pullId: number | n
 
   // latest_update_text is customer correspondence: shown live, never stored.
   const rows = items.map((it) => {
-    const { latest_update_text: _drop, ...keep } = it;
+    const { latest_update_text: _drop, brief_url: _brief, ...keep } = it;
     void _drop;
+    void _brief;
     return { ...keep, last_seen_at: now, removed_at: null };
   });
   if (rows.length) {

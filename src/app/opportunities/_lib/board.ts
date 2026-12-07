@@ -23,6 +23,8 @@ const COL = {
   outcome: "color_mm9jcayc", //       Won / Lost / No response / Not a fit
   outcomeReason: "text_mm9jxss2",
   quoteNumbers: "text_mm9jjm01", //  "Q0123, Q0124"
+  // Added 2026-12-07 with the Business Development Projects group.
+  brief: "link_mm9tf0xp", //          link to the project brief
 } as const;
 const COL_IDS = Object.values(COL);
 
@@ -50,6 +52,8 @@ export type BoardItem = {
   last_update_by: string | null;
   monday_created_at: string | null;
   monday_updated_at: string | null;
+  /** Link column "Brief". Read live for display; not stored (no column for it). */
+  brief_url: string | null;
   /** The latest update's text. Read live for display; NEVER written to the database. */
   latest_update_text: string | null;
 };
@@ -132,6 +136,8 @@ function toItem(r: RawItem): BoardItem {
     ...quoteNumbers(cv[COL.quoteNumbers], r.name),
     outcome: clean(cv[COL.outcome]),
     outcome_reason: clean(cv[COL.outcomeReason]),
+    // A link column's text reads "label - https://...": take the URL.
+    brief_url: (clean(cv[COL.brief]) ?? "").match(/https?:\/\/\S+/)?.[0] ?? null,
     update_count: r.updates.length,
     last_update_at: latest?.created_at ?? null,
     last_update_by: latest?.creator?.name ?? null,
