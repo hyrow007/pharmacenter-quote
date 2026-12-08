@@ -94,7 +94,27 @@ if ($NoDb) {
 
         Write-Host "Applying migrations..." -ForegroundColor Gray
         & npx supabase db push --remote
-        if ($LASTEXITCODE -ne 0) { Die "supabase db push failed. Nothing has been deployed." }
+        if ($LASTEXITCODE -ne 0) {
+            # The usual failure here is not bad SQL. Several chats write
+            # migrations in parallel, so a file can be born with a timestamp
+            # EARLIER than one already applied -- and the CLI refuses to
+            # insert behind the last applied migration unless you say so.
+            # Its own message tells you to rerun with --include-all; this is
+            # that rerun, asked for rather than assumed, because the flag also
+            # applies anything stale that was left lying in the folder.
+            Write-Host ""
+            Write-Host "The push refused. If it said migrations need to be INSERTED BEFORE the last one on remote," -ForegroundColor Yellow
+            Write-Host "that is the out-of-order case: a file dated earlier than one already applied." -ForegroundColor Yellow
+            Write-Host "Retrying with --include-all applies it, along with every other pending file listed above." -ForegroundColor Yellow
+            Write-Host "Read that list first -- anything stale sitting in supabase/migrations goes up too." -ForegroundColor Yellow
+            $answer = Read-Host "Retry with --include-all? [y/N]"
+            if ($answer -match '^(y|yes)$') {
+                & npx supabase db push --remote --include-all
+                if ($LASTEXITCODE -ne 0) { Die "supabase db push failed again. Nothing has been deployed." }
+            } else {
+                Die "supabase db push failed. Nothing has been deployed."
+            }
+        }
 
         $ahead = @(git --no-optional-locks log --oneline "origin/main..HEAD")
         if ($ahead.Count -gt 0) {
