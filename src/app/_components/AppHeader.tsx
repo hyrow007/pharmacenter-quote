@@ -154,7 +154,7 @@ export default async function AppHeader({ user, appContext }: Props) {
               : ctx === "issues"
                 ? onIssueHost
                   ? "/"
-                  : "https://issues.pharmacenter.app/"
+                  : "/issues"
               : ctx === "admin"
                 ? onAdminHost
                   ? "/"

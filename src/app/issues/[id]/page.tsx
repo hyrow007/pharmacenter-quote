@@ -5,14 +5,14 @@ import { createClient } from "@/lib/supabase/server";
 import AppHeader from "../../_components/AppHeader";
 import IssueChat from "../_components/IssueChat";
 import IssueActions from "../_components/IssueActions";
-import { loadIssue, loadPartFacts } from "../_lib/issueContext";
+import { loadIssue, loadPartsFacts } from "../_lib/issueContext";
 import { getLangFromCookie } from "@/lib/i18n/server";
 import { makeT } from "@/lib/i18n/dict";
 
 // /issues/[id] -- one part issue.
 //
 // The issue itself, who is exposed to it right now (every open order carrying
-// the part), the activity log, and the chat it is discussed in. Anyone signed
+// any of its parts), the activity log, and the chat it is discussed in. Anyone signed
 // in can resolve it; the log is what makes that safe.
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -23,9 +23,9 @@ export async function generateMetadata({ params }: Params) {
   const { id } = await params;
   if (!UUID_RE.test(id)) return { title: "Part Issues" };
   const supabase = await createClient();
-  const { data } = await supabase.from("part_issues").select("part_num, title").eq("id", id).maybeSingle();
-  const row = data as { part_num: string; title: string } | null;
-  return { title: row ? `${row.part_num} — ${row.title}` : "Part Issues" };
+  const { data } = await supabase.from("part_issues").select("part_nums, title").eq("id", id).maybeSingle();
+  const row = data as { part_nums: string[]; title: string } | null;
+  return { title: row ? `${row.part_nums.join(", ")} — ${row.title}` : "Part Issues" };
 }
 
 function fmtStamp(iso: string, lang: string): string {
@@ -66,7 +66,33 @@ export default async function IssuePage({ params }: Params) {
 
   const issue = await loadIssue(supabase, id);
   if (!issue) notFound();
-  const part = await loadPartFacts(supabase, issue.part_num);
+  const parts = await loadPartsFacts(supabase, issue.part_nums);
+  const multi = parts.length > 1;
+
+  // Every open order carrying any of the issue's parts, each order once, with
+  // the issue's parts it carries -- an order with two of them is one exposure.
+  type Exposed = {
+    so_number: string;
+    customer_name: string | null;
+    date_first_ship: string | null;
+    lines: Array<{ part_num: string; qty: number | null; uom: string | null }>;
+  };
+  const exposedBySo = new Map<string, Exposed>();
+  for (const p of parts) {
+    for (const o of p.open_orders) {
+      const cur = exposedBySo.get(o.so_number) ?? {
+        so_number: o.so_number,
+        customer_name: o.customer_name,
+        date_first_ship: o.date_first_ship,
+        lines: [],
+      };
+      cur.lines.push({ part_num: p.part_num, qty: o.qty_ordered, uom: p.uom });
+      exposedBySo.set(o.so_number, cur);
+    }
+  }
+  const exposed = Array.from(exposedBySo.values()).sort((a, b) =>
+    (a.date_first_ship ?? "9999").localeCompare(b.date_first_ship ?? "9999"),
+  );
 
   // Sales orders live on the orders host. From the issues host a relative
   // /meetings/... link would be rewritten into /issues/meetings/... and 404,
@@ -86,6 +112,8 @@ export default async function IssuePage({ params }: Params) {
     note: t("issueEvtNote"),
     resolved: t("issueEvtResolved"),
     reopened: t("issueEvtReopened"),
+    part_added: t("issueEvtPartAdded"),
+    part_removed: t("issueEvtPartRemoved"),
   };
 
   return (
@@ -115,19 +143,30 @@ export default async function IssuePage({ params }: Params) {
             >
               {resolved ? t("issueStateResolved") : t("issueStateOpen")}
             </span>
-            <span
-              style={{
-                fontSize: 15,
-                fontWeight: 800,
-                color: "var(--teal-900, #0f4a56)",
-                fontVariantNumeric: "tabular-nums",
-              }}
-            >
-              {issue.part_num}
-            </span>
-            {part.description ? (
-              <span style={{ fontSize: 13, color: "var(--ink-3, #8a9498)" }}>{part.description}</span>
+            {multi ? (
+              <span style={{ fontSize: 12, fontWeight: 700, color: "var(--ink-3, #8a9498)" }}>
+                {t("issuePartsCount", { n: String(parts.length) })}
+              </span>
             ) : null}
+          </div>
+          <div style={{ display: "flex", flexDirection: "column", gap: 3, marginTop: 8 }}>
+            {parts.map((p) => (
+              <div key={p.part_num} style={{ display: "flex", gap: 10, alignItems: "baseline", flexWrap: "wrap" }}>
+                <span
+                  style={{
+                    fontSize: 15,
+                    fontWeight: 800,
+                    color: "var(--teal-900, #0f4a56)",
+                    fontVariantNumeric: "tabular-nums",
+                  }}
+                >
+                  {p.part_num}
+                </span>
+                {p.description ? (
+                  <span style={{ fontSize: 13, color: "var(--ink-3, #8a9498)" }}>{p.description}</span>
+                ) : null}
+              </div>
+            ))}
           </div>
           <h1
             style={{
@@ -207,13 +246,13 @@ export default async function IssuePage({ params }: Params) {
           <h2 style={{ fontSize: 13, fontWeight: 700, color: "var(--ink-2, #415056)", margin: "0 0 8px" }}>
             {resolved ? t("issueOrdersWereTitle") : t("issueOrdersTitle")}
           </h2>
-          {part.open_orders.length === 0 ? (
+          {exposed.length === 0 ? (
             <p style={{ fontSize: 13, color: "var(--ink-3, #8a9498)", margin: 0 }}>
               {t("issueAffectingNoneLong")}
             </p>
           ) : (
             <div style={{ display: "flex", flexDirection: "column", gap: 5 }}>
-              {part.open_orders.map((o) => (
+              {exposed.map((o) => (
                 <a
                   key={o.so_number}
                   href={soHref(o.so_number)}
@@ -242,11 +281,16 @@ export default async function IssuePage({ params }: Params) {
                   <span style={{ fontSize: 13, color: "var(--ink-2, #415056)", flex: 1 }}>
                     {o.customer_name ?? "—"}
                   </span>
-                  {o.qty_ordered != null ? (
-                    <span style={{ fontSize: 11.5, color: "var(--ink-3, #8a9498)" }}>
-                      {o.qty_ordered.toLocaleString()} {part.uom ?? ""}
+                  {o.lines.map((l) => (
+                    <span
+                      key={l.part_num}
+                      style={{ fontSize: 11.5, color: "var(--ink-3, #8a9498)", fontVariantNumeric: "tabular-nums" }}
+                    >
+                      {multi ? <strong style={{ color: "#b4442f" }}>{l.part_num}</strong> : null}
+                      {multi && l.qty != null ? " × " : null}
+                      {l.qty != null ? `${l.qty.toLocaleString()} ${l.uom ?? ""}` : null}
                     </span>
-                  ) : null}
+                  ))}
                   <span style={{ fontSize: 11.5, color: "var(--ink-3, #8a9498)" }}>
                     {t("issueShips", { when: fmtDate(o.date_first_ship, lang) })}
                   </span>

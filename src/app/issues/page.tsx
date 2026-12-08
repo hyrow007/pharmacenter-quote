@@ -86,7 +86,7 @@ export default async function IssuesPage() {
     }
   }
 
-  const parts = Array.from(new Set(issues.map((i) => i.part_num)));
+  const parts = Array.from(new Set(issues.flatMap((i) => i.part_nums)));
   const descByPart = new Map<string, string>();
   if (parts.length) {
     const { data: inv } = await supabase
@@ -162,7 +162,12 @@ export default async function IssuesPage() {
           ) : (
             <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
               {open.map((i) => {
-                const affected = ordersByPart.get(normalizePart(i.part_num)) ?? [];
+                // Every open order carrying any of the issue's parts, once each.
+                const affectedBySo = new Map<string, SoLite>();
+                for (const p of i.part_nums) {
+                  for (const o of ordersByPart.get(normalizePart(p)) ?? []) affectedBySo.set(o.so_number, o);
+                }
+                const affected = Array.from(affectedBySo.values());
                 return (
                   <Link
                     key={i.id}
@@ -177,21 +182,23 @@ export default async function IssuesPage() {
                       display: "block",
                     }}
                   >
-                    <div style={{ display: "flex", gap: 8, alignItems: "baseline", flexWrap: "wrap" }}>
-                      <span
-                        style={{
-                          fontSize: 13,
-                          fontWeight: 800,
-                          color: "#b4442f",
-                          fontVariantNumeric: "tabular-nums",
-                        }}
-                      >
-                        {i.part_num}
-                      </span>
-                      <span style={{ fontSize: 12, color: "var(--ink-3, #8a9498)" }}>
-                        {descByPart.get(normalizePart(i.part_num)) ?? ""}
-                      </span>
-                    </div>
+                    {i.part_nums.map((p) => (
+                      <div key={p} style={{ display: "flex", gap: 8, alignItems: "baseline", flexWrap: "wrap" }}>
+                        <span
+                          style={{
+                            fontSize: 13,
+                            fontWeight: 800,
+                            color: "#b4442f",
+                            fontVariantNumeric: "tabular-nums",
+                          }}
+                        >
+                          {p}
+                        </span>
+                        <span style={{ fontSize: 12, color: "var(--ink-3, #8a9498)" }}>
+                          {descByPart.get(normalizePart(p)) ?? ""}
+                        </span>
+                      </div>
+                    ))}
                     <div
                       style={{
                         fontSize: 14.5,
@@ -258,7 +265,7 @@ export default async function IssuesPage() {
                   }}
                 >
                   <span style={{ fontSize: 12, fontWeight: 800, color: "var(--ink-3, #8a9498)" }}>
-                    {i.part_num}
+                    {i.part_nums.join(", ")}
                   </span>
                   <span style={{ fontSize: 13, color: "var(--ink-2, #415056)", flex: 1 }}>{i.title}</span>
                   <span style={{ fontSize: 11, color: "var(--ink-3, #8a9498)" }}>

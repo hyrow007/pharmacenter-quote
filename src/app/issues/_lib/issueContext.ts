@@ -12,7 +12,7 @@ import { PART_ISSUE_COLS, normalizePart, type PartIssue } from "@/lib/partIssues
 
 export type IssueEvent = {
   id: string;
-  kind: "opened" | "edited" | "note" | "resolved" | "reopened";
+  kind: "opened" | "edited" | "note" | "resolved" | "reopened" | "part_added" | "part_removed";
   body: string | null;
   actor_email: string;
   actor_name: string | null;
@@ -57,7 +57,8 @@ export type IssueContext = {
         events: IssueEvent[];
       })
     | null;
-  part: PartFacts | null;
+  /** One entry per part the issue covers, in the issue's own order. */
+  parts: PartFacts[];
 };
 
 const PART_COLS =
@@ -148,17 +149,21 @@ export async function loadPartFacts(
   partNum: string,
 ): Promise<PartFacts> {
   const key = normalizePart(partNum);
-  const [invRes, issuesRes, orders] = await Promise.all([
+  const [invRes, orders] = await Promise.all([
     supabase.from("fishbowl_part_inventory").select(PART_COLS).ilike("part_num", key).limit(1),
-    supabase
-      .from("part_issues")
-      .select(PART_ISSUE_COLS)
-      .ilike("part_num", key)
-      .order("opened_at", { ascending: false })
-      .limit(50),
     openOrdersForPart(supabase, key),
   ]);
   const inv = ((invRes.data ?? []) as unknown as PartCandidate[])[0] ?? null;
+  // part_nums holds the part as Fishbowl spells it (open_issue and add_part
+  // both store the inventory spelling), so look it up under that spelling and
+  // under the normalized key in case the two differ.
+  const spellings = Array.from(new Set([inv?.part_num, key, partNum.trim()].filter(Boolean))) as string[];
+  const { data: issueRows } = await supabase
+    .from("part_issues")
+    .select(PART_ISSUE_COLS)
+    .overlaps("part_nums", spellings)
+    .order("opened_at", { ascending: false })
+    .limit(50);
   const invFull = inv as (PartCandidate & { qty_on_order?: number | null }) | null;
   return {
     part_num: inv?.part_num ?? key,
@@ -169,7 +174,7 @@ export async function loadPartFacts(
     qty_available: inv?.qty_available ?? null,
     qty_on_order: invFull?.qty_on_order ?? null,
     open_orders: orders,
-    issues: (issuesRes.data ?? []) as unknown as PartIssue[],
+    issues: (issueRows ?? []) as unknown as PartIssue[],
   };
 }
 
@@ -194,14 +199,22 @@ export async function loadIssue(
   return { ...issue, events: (evs ?? []) as unknown as IssueEvent[] };
 }
 
-/** The assistant's context: the issue it is sitting on, if any, plus its part. */
+/** Facts for every part an issue covers, in the issue's order. */
+export async function loadPartsFacts(
+  supabase: SupabaseClient,
+  partNums: string[],
+): Promise<PartFacts[]> {
+  return Promise.all(partNums.map((p) => loadPartFacts(supabase, p)));
+}
+
+/** The assistant's context: the issue it is sitting on, if any, plus its parts. */
 export async function loadIssueContext(
   supabase: SupabaseClient,
   issueId: string | null,
 ): Promise<IssueContext> {
-  if (!issueId) return { issue: null, part: null };
+  if (!issueId) return { issue: null, parts: [] };
   const issue = await loadIssue(supabase, issueId);
-  if (!issue) return { issue: null, part: null };
-  const part = await loadPartFacts(supabase, issue.part_num);
-  return { issue, part };
+  if (!issue) return { issue: null, parts: [] };
+  const parts = await loadPartsFacts(supabase, issue.part_nums);
+  return { issue, parts };
 }

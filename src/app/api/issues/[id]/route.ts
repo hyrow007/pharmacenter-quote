@@ -37,7 +37,7 @@ export async function PATCH(request: Request, { params }: Params) {
 
   const { data: cur } = await g.supabase
     .from("part_issues")
-    .select("id, part_num, title, resolved_at")
+    .select("id, part_nums, title, resolved_at")
     .eq("id", id)
     .maybeSingle();
   if (!cur) return NextResponse.json({ ok: false, error: "not_found" }, { status: 404 });

@@ -1,9 +1,12 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { ToolDef } from "@/app/orders/_lib/anthropicStream";
+import { normalizePart } from "@/lib/partIssues";
 import {
   loadPartFacts,
+  loadPartsFacts,
   searchParts,
   type IssueContext,
+  type PartFacts,
 } from "./issueContext";
 
 // The issue assistant's brain: what it is told, what it can do, and the code
@@ -21,7 +24,7 @@ export const DEFAULT_EFFORT = "medium";
 
 export type ActionEvent = {
   id: string;
-  kind: "opened" | "edited" | "note" | "resolved" | "reopened";
+  kind: "opened" | "edited" | "note" | "resolved" | "reopened" | "part_added" | "part_removed";
   status: "applied" | "failed";
   summary: string;
   issueId?: string;
@@ -65,11 +68,16 @@ export const TOOLS: ToolDef[] = [
   {
     name: "open_issue",
     description:
-      "Open a new issue against a part number. It applies immediately and starts alerting on every open sales order carrying that part. Only call this once the user has given you a part number (or confirmed the one you found) AND a description of what is wrong. The title is what people read on the alert, so make it specific: 'new 4ct blister tooling does not align with customer bifold cards', not 'tooling problem'.",
+      "Open a new issue against one or more part numbers. It applies immediately and starts alerting on every open sales order carrying ANY of those parts. One problem often touches several products (the same tooling runs several SKUs, the same card stock goes into several displays) -- list them all on ONE issue rather than opening one per part. Only call this once the user has given you the part number(s) (or confirmed the ones you found) AND a description of what is wrong. The title is what people read on the alert, so make it specific: 'new 4ct blister tooling does not align with customer bifold cards', not 'tooling problem'.",
     input_schema: {
       type: "object",
       properties: {
-        part_num: { type: "string", description: "The exact part number as Fishbowl spells it." },
+        part_nums: {
+          type: "array",
+          items: { type: "string" },
+          minItems: 1,
+          description: "Every part number the problem affects, exactly as Fishbowl spells them. Each one must exist in the inventory mirror.",
+        },
         title: { type: "string", description: "One specific line. Shown on every affected order." },
         detail: {
           type: "string",
@@ -81,13 +89,13 @@ export const TOOLS: ToolDef[] = [
           description: "The sales order it was noticed on, if there was one. Context only -- the issue follows the part.",
         },
       },
-      required: ["part_num", "title", "detail"],
+      required: ["part_nums", "title", "detail"],
     },
   },
   {
     name: "edit_issue",
     description:
-      "Change this issue's title or detail -- to sharpen the wording, fix a wrong part description, or add what has since been learned. Pass only the fields that change. Logged in the activity log with who did it.",
+      "Change this issue's title or detail -- to sharpen the wording, or add what has since been learned. Pass only the fields that change. To change WHICH parts it covers, use add_part / remove_part instead. Logged in the activity log with who did it.",
     input_schema: {
       type: "object",
       properties: {
@@ -104,6 +112,32 @@ export const TOOLS: ToolDef[] = [
       type: "object",
       properties: { body: { type: "string" } },
       required: ["body"],
+    },
+  },
+  {
+    name: "add_part",
+    description:
+      "Add another part number to this issue -- the same problem turned out to affect another product. Alerts start on every open order carrying the new part. Verified against inventory, logged with who did it.",
+    input_schema: {
+      type: "object",
+      properties: {
+        part_num: { type: "string" },
+        reason: { type: "string", description: "Why this part is affected too, in a sentence." },
+      },
+      required: ["part_num"],
+    },
+  },
+  {
+    name: "remove_part",
+    description:
+      "Take a part number off this issue -- it was added by mistake, or the problem is fixed for that part but not for the others. Alerts stop on orders carrying only that part. An issue must keep at least one part; to clear the last one, resolve the issue instead.",
+    input_schema: {
+      type: "object",
+      properties: {
+        part_num: { type: "string" },
+        reason: { type: "string", description: "Why it comes off -- 'fixed for 1409: new cards approved 12/10', 'added by mistake'." },
+      },
+      required: ["part_num", "reason"],
     },
   },
   {
@@ -124,7 +158,7 @@ export const TOOLS: ToolDef[] = [
   {
     name: "reopen_issue",
     description:
-      "Reopen a resolved issue -- the problem came back or was never actually fixed. Alerts start again on every open order carrying the part.",
+      "Reopen a resolved issue -- the problem came back or was never actually fixed. Alerts start again on every open order carrying any of its parts.",
     input_schema: {
       type: "object",
       properties: { reason: { type: "string" } },
@@ -137,6 +171,8 @@ export const TOOL_LABELS: Record<string, { en: string; es: string }> = {
   find_part: { en: "Looking up the part", es: "Buscando el producto" },
   get_part: { en: "Reading the part", es: "Leyendo el producto" },
   open_issue: { en: "Opening the issue", es: "Abriendo el problema" },
+  add_part: { en: "Adding a part", es: "Agregando un producto" },
+  remove_part: { en: "Removing a part", es: "Quitando un producto" },
   edit_issue: { en: "Editing the issue", es: "Editando el problema" },
   add_note: { en: "Adding a note", es: "Agregando una nota" },
   resolve_issue: { en: "Resolving the issue", es: "Resolviendo el problema" },
@@ -167,19 +203,19 @@ export function buildSystem(ctx: {
 You are talking with ${ctx.userName ?? ctx.userEmail} (${ctx.userEmail}). Now: ${today} (Eastern). The thread is SHARED: teammates read it, and earlier messages may be from other people (each user line is prefixed with who wrote it).
 
 WHAT THIS REGISTER IS FOR
-Something goes wrong on a production run -- tooling that does not fit the customer's cards, a bottle with the wrong neck finish, film that keeps failing seal -- and the knowledge of it lives in one person's head until the next order for that part hits the same wall months later. An issue logged here is tied to a PART NUMBER, and from then on it shows as an alert on every open sales order carrying that part until somebody marks it resolved. That is the whole point: the part is what comes back, so the part is what carries the warning.
+Something goes wrong on a production run -- tooling that does not fit the customer's cards, a bottle with the wrong neck finish, film that keeps failing seal -- and the knowledge of it lives in one person's head until the next order for that part hits the same wall months later. An issue logged here is tied to one or more PART NUMBERS, and from then on it shows as an alert on every open sales order carrying any of those parts until somebody marks it resolved. That is the whole point: the part is what comes back, so the part is what carries the warning. One problem often touches several products -- the same blister tooling runs several SKUs, the same card stock goes into a family of displays -- and then it is ONE issue listing all of them, not one issue per part.
 
 ${
   onIssue
     ? `YOUR JOB ON THIS PAGE
-You are sitting on one existing issue (in the context below, with its activity log). Discuss it, answer questions about it, record what has been learned, and resolve it when the user says it is actually fixed. Everything you record goes in the activity log with their name on it.`
+You are sitting on one existing issue (in the context below, with its activity log and one entry per part it covers). Discuss it, answer questions about it, record what has been learned, add a part when the same problem turns out to affect another product, and resolve it when the user says it is actually fixed. If it is fixed for some parts but not others, remove the fixed parts with a reason and leave the issue open on the rest. Everything you record goes in the activity log with their name on it.`
     : `YOUR JOB ON THIS PAGE
 You are the intake. The user describes a problem in whatever words come naturally; you turn that into an issue logged against the right part number. Work in this order:
 1. Understand what went wrong. Ask about it like a colleague, not a form: what was seen, on which run, what has to change.
-2. Pin the part. If they gave a number, confirm it with find_part or get_part and tell them what that number is ("1409 -- Vermoccin 48ct blister"). If they described the product instead, search for it and offer what you find. NEVER open an issue against a number you have not verified exists.
-3. Check what is already logged on that part with get_part. If the same problem is already open, say so and offer to add a note to it instead of opening a second one.
-4. Open it with open_issue, then tell them it is open and which open orders now carry the alert.
-Do not open an issue on the first message if the part is unclear -- one short question is better than a wrongly filed issue. But do not interrogate either: if they have given you a part number and a clear problem, open it.`
+2. Pin the part or parts. If they gave numbers, confirm each with find_part or get_part and tell them what each is ("1409 -- Vermoccin 48ct blister"). If they described the product instead, search for it and offer what you find. Ask once whether the same problem affects other products too (other SKUs run on the same tooling or use the same component) -- it often does. NEVER open an issue against a number you have not verified exists.
+3. Check what is already logged on each part with get_part. If the same problem is already open, say so and offer to add a note to it (or add the new part to it) instead of opening a second one.
+4. Open it with open_issue, listing every affected part, then tell them it is open and which open orders now carry the alert.
+Do not open an issue on the first message if the parts are unclear -- one short question is better than a wrongly filed issue. But do not interrogate either: if they have given you a part number and a clear problem, open it.`
 }
 
 HOW TO BEHAVE
@@ -258,6 +294,45 @@ async function logEvent(
   });
 }
 
+/** Keep the first spelling of each part, drop repeats however they are cased. */
+function dedupeParts(parts: string[]): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const p of parts) {
+    const k = normalizePart(p);
+    if (!k || seen.has(k)) continue;
+    seen.add(k);
+    out.push(p);
+  }
+  return out;
+}
+
+/** Open orders across a set of parts, each order once. */
+function alertingOn(facts: PartFacts[]) {
+  const seen = new Set<string>();
+  const out: Array<{ so_number: string; customer_name: string | null; date_first_ship: string | null; part_num: string }> = [];
+  for (const f of facts) {
+    for (const o of f.open_orders) {
+      if (seen.has(o.so_number)) continue;
+      seen.add(o.so_number);
+      out.push({
+        so_number: o.so_number,
+        customer_name: o.customer_name,
+        date_first_ship: o.date_first_ship,
+        part_num: f.part_num,
+      });
+    }
+  }
+  return out;
+}
+
+/** The issue's part list as it stands now -- read fresh so two people adding parts don't overwrite each other's. */
+async function currentParts(ctx: ToolCtx, id: string): Promise<string[] | null> {
+  const { data } = await ctx.admin.from("part_issues").select("part_nums").eq("id", id).maybeSingle();
+  const row = data as { part_nums: string[] } | null;
+  return row ? row.part_nums : null;
+}
+
 export async function runTool(name: string, input: unknown, ctx: ToolCtx): Promise<ToolOut> {
   const a = (input ?? {}) as Record<string, unknown>;
   const needIssue = (): string | null => ctx.issueId;
@@ -289,24 +364,33 @@ export async function runTool(name: string, input: unknown, ctx: ToolCtx): Promi
             "This thread already belongs to an issue. Use add_note or edit_issue instead of opening another one.",
           );
         }
-        const partRaw = str(a.part_num, 60);
         const title = str(a.title, 300);
         const detail = str(a.detail, 6000);
-        if (!partRaw) return fail("part_num is required");
+        const requested = Array.isArray(a.part_nums)
+          ? a.part_nums.map((p) => str(p, 60)).filter((p): p is string => Boolean(p))
+          : [];
+        // Tolerate the old single-part shape if the model sends it.
+        const single = str(a.part_num, 60);
+        if (single) requested.push(single);
+        if (requested.length === 0) return fail("part_nums is required -- at least one part number");
+        if (requested.length > 25) return fail("too many parts on one issue (25 max)");
         if (!title) return fail("title is required");
         if (!detail) return fail("detail is required");
         // Verified, not trusted: an issue filed against a number that does
-        // not exist never alerts on anything, and nobody finds out.
-        const facts = await loadPartFacts(ctx.supabase, partRaw);
-        if (!facts.known) {
+        // not exist never alerts on anything, and nobody finds out. Every
+        // part must check out, or nothing is opened.
+        const facts = await loadPartsFacts(ctx.supabase, dedupeParts(requested));
+        const unknown = facts.filter((f) => !f.known).map((f) => f.part_num);
+        if (unknown.length) {
           return fail(
-            `No part "${partRaw}" in the inventory mirror. Find the right number with find_part and confirm it with the user before opening the issue.`,
+            `Not in the inventory mirror: ${unknown.join(", ")}. Find the right numbers with find_part and confirm them with the user before opening the issue. Nothing was opened.`,
           );
         }
+        const partNums = dedupeParts(facts.map((f) => f.part_num));
         const { data, error } = await ctx.admin
           .from("part_issues")
           .insert({
-            part_num: facts.part_num,
+            part_nums: partNums,
             title,
             detail,
             noticed_on_so: str(a.noticed_on_so, 20),
@@ -318,19 +402,67 @@ export async function runTool(name: string, input: unknown, ctx: ToolCtx): Promi
         if (error || !data) return fail(`could not open the issue: ${error?.message ?? "unknown"}`);
         const id = String((data as { id: string }).id);
         ctx.issueId = id;
-        await logEvent(ctx, id, "opened", detail, `Opened on ${facts.part_num}: ${title}`);
+        await logEvent(ctx, id, "opened", detail, `Opened on ${partNums.join(", ")}: ${title}`);
         await ctx.onIssueCreated(id);
         return ok({
           ok: true,
           issue_id: id,
-          part_num: facts.part_num,
-          part_description: facts.description,
-          alerting_on: facts.open_orders.map((o) => ({
-            so_number: o.so_number,
-            customer_name: o.customer_name,
-            date_first_ship: o.date_first_ship,
-          })),
+          part_nums: partNums,
+          parts: facts.map((f) => ({ part_num: f.part_num, description: f.description })),
+          alerting_on: alertingOn(facts),
         });
+      }
+      case "add_part": {
+        const id = needIssue();
+        if (!id) return fail("No issue in this thread yet -- open one first, listing every part.");
+        const p = str(a.part_num, 60);
+        if (!p) return fail("part_num is required");
+        const facts = await loadPartFacts(ctx.supabase, p);
+        if (!facts.known) {
+          return fail(`No part "${p}" in the inventory mirror. Find it with find_part and confirm with the user first.`);
+        }
+        const cur = await currentParts(ctx, id);
+        if (!cur) return fail("Could not read this issue.");
+        if (cur.some((x) => normalizePart(x) === normalizePart(facts.part_num))) {
+          return fail(`${facts.part_num} is already on this issue.`);
+        }
+        const next = [...cur, facts.part_num];
+        const { error } = await ctx.admin.from("part_issues").update({ part_nums: next }).eq("id", id);
+        if (error) return fail(`could not add the part: ${error.message}`);
+        const reason = str(a.reason, 2000);
+        await logEvent(
+          ctx,
+          id,
+          "part_added",
+          reason ? `${facts.part_num}: ${reason}` : facts.part_num,
+          `Added ${facts.part_num}${facts.description ? ` (${facts.description})` : ""}`,
+        );
+        return ok({
+          ok: true,
+          issue_id: id,
+          part_nums: next,
+          now_also_alerting_on: alertingOn([facts]),
+        });
+      }
+      case "remove_part": {
+        const id = needIssue();
+        if (!id) return fail("No issue in this thread yet.");
+        const p = str(a.part_num, 60);
+        const reason = str(a.reason, 2000);
+        if (!p) return fail("part_num is required");
+        if (!reason) return fail("reason is required -- say why it comes off");
+        const cur = await currentParts(ctx, id);
+        if (!cur) return fail("Could not read this issue.");
+        const hit = cur.find((x) => normalizePart(x) === normalizePart(p));
+        if (!hit) return fail(`${p} is not on this issue. Its parts are: ${cur.join(", ")}.`);
+        if (cur.length === 1) {
+          return fail("That is the issue's only part. An issue must keep at least one; resolve the issue instead if the problem is fixed.");
+        }
+        const next = cur.filter((x) => x !== hit);
+        const { error } = await ctx.admin.from("part_issues").update({ part_nums: next }).eq("id", id);
+        if (error) return fail(`could not remove the part: ${error.message}`);
+        await logEvent(ctx, id, "part_removed", `${hit}: ${reason}`, `Removed ${hit}: ${reason.slice(0, 90)}`);
+        return ok({ ok: true, issue_id: id, part_nums: next, removed: hit });
       }
       case "edit_issue": {
         const id = needIssue();

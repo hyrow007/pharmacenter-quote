@@ -1468,7 +1468,7 @@ export default async function OrdersLandingPage() {
                                       fontWeight: 700,
                                     }}
                                   >
-                                    {pi.part_num}
+                                    {pi.matched_parts.join(", ")}
                                   </span>
                                   <span>{pi.title}</span>
                                 </span>

@@ -28,7 +28,7 @@ type Msg = {
 
 type Action = {
   id: string;
-  kind: "opened" | "edited" | "note" | "resolved" | "reopened";
+  kind: "opened" | "edited" | "note" | "resolved" | "reopened" | "part_added" | "part_removed";
   status: "applied" | "failed";
   summary: string;
 };

@@ -16,6 +16,7 @@ import {
   loadOpenPartIssues,
   issuesByPart,
   issuesForOrder,
+  issueHref,
 } from "@/lib/partIssues";
 
 // /meetings/sales-orders/orders/[so]
@@ -596,7 +597,7 @@ export default async function SalesOrderDetailPage({
                 {partIssues.map((pi) => (
                   <a
                     key={pi.id}
-                    href={`https://issues.pharmacenter.app/${pi.id}`}
+                    href={issueHref(pi.id)}
                     style={{ textDecoration: "none", display: "block" }}
                   >
                     <div style={{ display: "flex", gap: 8, alignItems: "baseline", flexWrap: "wrap" }}>
@@ -608,7 +609,7 @@ export default async function SalesOrderDetailPage({
                           color: "#7d2a18",
                         }}
                       >
-                        {pi.part_num}
+                        {pi.matched_parts.join(", ")}
                       </span>
                       <span
                         style={{
