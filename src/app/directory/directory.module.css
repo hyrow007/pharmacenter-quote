@@ -1,0 +1,77 @@
+/* Directory -- page styles. Brand tokens from globals.css; no literal font
+   families (see app-chrome.css). Not the global .card -- that is the sign-in card. */
+
+.main { max-width: 1080px; margin: 0 auto; padding: 24px 20px 64px; }
+.eyebrow { font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-3); margin: 0; }
+.title { font-family: var(--serif); font-size: 40px; font-weight: 600; color: var(--teal-900); margin: 4px 0 6px; }
+.lede { color: var(--ink-2); margin: 0 0 22px; font-size: 15px; }
+.alert {
+  background: #fbeee8; border: 1px solid #e3b9a6; border-left: 4px solid #b4532a;
+  border-radius: 10px; padding: 10px 14px; color: #6b2a10; font-size: 14px; margin: 10px 0;
+}
+.empty, .note { color: var(--ink-2); font-size: 14px; margin: 0 0 12px; }
+
+.toolbar { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; margin-bottom: 18px; }
+.tabs { display: inline-flex; border: 1px solid var(--stone); border-radius: 999px; padding: 3px; background: var(--paper); }
+.tab, .tabOn { border: 0; background: transparent; padding: 6px 16px; border-radius: 999px; font: inherit; font-size: 14px; cursor: pointer; color: var(--ink-2); }
+.tabOn { background: var(--teal-900); color: #fff; }
+.search { flex: 1 1 280px; max-width: 420px; padding: 9px 12px; border: 1px solid var(--stone); border-radius: 8px; background: var(--paper); font: inherit; font-size: 14px; }
+
+.adminBar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; background: var(--cream-soft); border: 1px dashed var(--stone); border-radius: 10px; padding: 10px 14px; margin-bottom: 18px; font-size: 13px; color: var(--ink-2); }
+
+.section { margin-bottom: 30px; }
+.sectionTitle { font-family: var(--serif); font-size: 26px; font-weight: 600; color: var(--teal-900); margin: 0 0 12px; }
+.count { font-family: inherit; font-size: 13px; font-weight: 400; color: var(--ink-3); margin-left: 6px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; }
+
+.card { background: var(--paper); border: 1px solid var(--stone); border-radius: 10px; padding: 14px 16px; }
+.cardAgent { border-left: 4px solid var(--sage-500); }
+.cardHead { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.name { font-size: 16px; font-weight: 700; color: var(--teal-900); margin: 0; }
+.role { font-size: 14px; color: var(--ink-1); margin: 3px 0 0; }
+.meta { font-size: 12px; color: var(--ink-3); margin: 2px 0 0; }
+.badge { display: inline-block; font-size: 11px; background: var(--sage-pill-bg); color: var(--sage-pill-ink); border-radius: 6px; padding: 1px 7px; margin: 6px 0 0; }
+.contact { list-style: none; margin: 10px 0 0; padding: 0; font-size: 13px; display: grid; gap: 3px; }
+.contact a { color: var(--teal-700); text-decoration: none; word-break: break-all; }
+.contact a:hover { text-decoration: underline; }
+.mono { font-family: var(--mono, "IBM Plex Mono", ui-monospace, monospace); font-variant-numeric: tabular-nums; }
+.linkBtn { border: 0; background: none; color: var(--teal-700); font: inherit; font-size: 12px; cursor: pointer; padding: 0; }
+.linkBtn:hover { text-decoration: underline; }
+
+/* Org chart: nested lists drawn as a top-down tree with connector lines. */
+.chartWrap { overflow-x: auto; padding-bottom: 12px; }
+.chart { display: flex; flex-direction: column; align-items: center; min-width: max-content; padding: 8px 16px; }
+.tree, .tree ul { display: flex; justify-content: center; padding: 18px 0 0; margin: 0; position: relative; list-style: none; }
+.tree::before, .tree ul::before { content: ""; position: absolute; top: 0; left: 50%; height: 18px; border-left: 1px solid var(--ink-3); }
+.tree li { position: relative; padding: 18px 6px 0; display: flex; flex-direction: column; align-items: center; }
+.tree li::before, .tree li::after { content: ""; position: absolute; top: 0; width: 50%; height: 18px; border-top: 1px solid var(--ink-3); }
+.tree li::before { right: 50%; }
+.tree li::after { left: 50%; border-left: 1px solid var(--ink-3); }
+.tree li:only-child::before, .tree li:only-child::after { border-top: 0; }
+.tree li:only-child { padding-top: 0; }
+.tree li:first-child::before, .tree li:last-child::after { border-top: 0; }
+.tree li:last-child::before { border-right: 1px solid var(--ink-3); }
+.tree li:first-child::after { border-left: 1px solid var(--ink-3); }
+.tree li:only-child::after { border-left: 0; }
+.tree li:first-child:last-child::before { border-right: 0; }
+
+.node { background: #dfeaf2; border: 1px solid #9fb8c6; border-radius: 6px; padding: 6px 10px; text-align: center; min-width: 120px; max-width: 170px; display: flex; flex-direction: column; gap: 2px; }
+.nodeBoard { background: var(--teal-900); border-color: var(--teal-900); color: #fff; max-width: 360px; }
+.nodeBoard .nodeTitle, .nodeBoard .nodeName { color: #fff; }
+.nodeTitle { font-size: 12px; font-weight: 700; color: var(--teal-900); line-height: 1.25; }
+.nodeName { font-size: 11px; color: var(--ink-2); }
+.nodeHit { background: #fff4c9; border-color: #c9a227; }
+.nodeDim { opacity: 0.45; }
+
+/* Admin form */
+.form { background: var(--paper); border: 1px solid var(--teal-500); border-radius: 10px; padding: 16px; margin-bottom: 22px; }
+.formGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
+.formGrid label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--ink-2); }
+.formGrid input, .formGrid select { padding: 7px 9px; border: 1px solid var(--stone); border-radius: 6px; font: inherit; font-size: 14px; background: #fff; }
+.check { flex-direction: row !important; align-items: center; gap: 8px !important; font-size: 14px !important; color: var(--ink-1) !important; }
+.formActions { display: flex; gap: 8px; margin-top: 14px; flex-wrap: wrap; }
+.btn, .btnGhost, .btnDanger { border-radius: 8px; padding: 8px 14px; font: inherit; font-size: 14px; cursor: pointer; border: 1px solid var(--teal-900); }
+.btn { background: var(--teal-900); color: #fff; }
+.btnGhost { background: transparent; color: var(--teal-900); }
+.btnDanger { background: transparent; color: #b4532a; border-color: #e3b9a6; margin-left: auto; }
+.btn:disabled, .btnGhost:disabled, .btnDanger:disabled { opacity: 0.6; cursor: default; }

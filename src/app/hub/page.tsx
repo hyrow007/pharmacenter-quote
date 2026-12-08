@@ -38,7 +38,7 @@ type Tool = {
   // Which section the tile sits in. See GROUPS below -- a group with no live
   // tiles does not render, so a group can be declared before it has anything
   // in it.
-  group: "sales" | "production" | "fulfillment" | "performance";
+  group: "sales" | "production" | "fulfillment" | "performance" | "people";
   // Built, named and translated, but not ready to be handed to anyone yet.
   // Kept in the array rather than deleted so restoring it is one word, and so
   // the tile, its icon and its two dictionary keys never drift apart while it
@@ -251,6 +251,25 @@ const TOOLS: Tool[] = [
     ),
   },
   {
+    key: "directory",
+    group: "people",
+    href: "https://directory.pharmacenter.app/",
+    titleKey: "hubDirectoryName",
+    descKey: "hubDirectoryDesc",
+    // Live 2026-12-07. Host on Vercel and in the Supabase allowlist
+    // 2026-12-05; Wix CNAMEs for directory./directories. added at go-live.
+    // Two heads, one behind the other: people, plural, without being the
+    // generic single-user glyph every sign-in button already uses.
+    icon: (
+      <svg {...ICON}>
+        <circle cx="9" cy="8.5" r="3" />
+        <path d="M3.5 19a5.5 5.5 0 0 1 11 0" />
+        <circle cx="16.5" cy="9.5" r="2.4" />
+        <path d="M15 14.2a4.6 4.6 0 0 1 5.5 4.8" />
+      </svg>
+    ),
+  },
+  {
     key: "pallet",
     group: "fulfillment",
     // Host not provisioned yet; set it alongside dropping comingSoon.
@@ -310,6 +329,9 @@ const GROUPS: { key: Tool["group"]; titleKey: DictKey }[] = [
   { key: "production", titleKey: "hubGroupProduction" },
   { key: "fulfillment", titleKey: "hubGroupFulfillment" },
   { key: "performance", titleKey: "hubGroupPerformance" },
+  // Who works here. Fits none of the four above -- it is not a stage of the
+  // work but the people doing it. Added for Directory, 2026-12-05.
+  { key: "people", titleKey: "hubGroupPeople" },
 ];
 
 const VISIBLE_TOOLS = TOOLS.filter((tool) => !tool.hidden);

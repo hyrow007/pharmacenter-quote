@@ -92,6 +92,14 @@ function isIssueHost(host: string | null): boolean {
   return host.startsWith("issue.") || host.startsWith("issues.");
 }
 
+// directory.pharmacenter.app / directories.pharmacenter.app is the company
+// directory -- who works here, what they do, how to reach them, and who they
+// report to. Same pattern; fronts /directory.
+function isDirectoryHost(host: string | null): boolean {
+  if (!host) return false;
+  return host.startsWith("directory.") || host.startsWith("directories.");
+}
+
 // admin.pharmacenter.app is the admin panel -- the ecosystem's own index,
 // and the home of the Monday push status and the overhead bands. The panel
 // is an app in its own right, so it gets a host like the others; the things
@@ -187,6 +195,14 @@ function shouldRewriteToIssues(pathname: string): boolean {
   if (pathname.startsWith("/api")) return false;
   if (pathname.startsWith("/auth")) return false;
   if (pathname.startsWith("/issues")) return false;
+  if (pathname.startsWith("/_next")) return false;
+  return true;
+}
+
+function shouldRewriteToDirectory(pathname: string): boolean {
+  if (pathname.startsWith("/api")) return false;
+  if (pathname.startsWith("/auth")) return false;
+  if (pathname.startsWith("/directory")) return false;
   if (pathname.startsWith("/_next")) return false;
   return true;
 }
@@ -451,6 +467,27 @@ export async function middleware(request: NextRequest) {
       const rewriteUrl = request.nextUrl.clone();
       rewriteUrl.pathname =
         pathname === "/" ? "/issues" : `/issues${pathname}`;
+      rewriteUrl.search = search;
+      const rewriteResponse = NextResponse.rewrite(rewriteUrl, { request });
+      authResponse.cookies.getAll().forEach((cookie) => {
+        rewriteResponse.cookies.set(cookie);
+      });
+      return rewriteResponse;
+    }
+  }
+
+  // directory host -- same rewrite pattern; fronts /directory.
+  if (isDirectoryHost(host)) {
+    const { pathname, search, searchParams } = request.nextUrl;
+    const skipDueToSignInFlag = searchParams.get("showSignIn") === "1";
+    if (
+      shouldRewriteToDirectory(pathname) &&
+      looksSignedIn(request) &&
+      !skipDueToSignInFlag
+    ) {
+      const rewriteUrl = request.nextUrl.clone();
+      rewriteUrl.pathname =
+        pathname === "/" ? "/directory" : `/directory${pathname}`;
       rewriteUrl.search = search;
       const rewriteResponse = NextResponse.rewrite(rewriteUrl, { request });
       authResponse.cookies.getAll().forEach((cookie) => {

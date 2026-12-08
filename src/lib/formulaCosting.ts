@@ -188,6 +188,7 @@ function carryOverDefaultMoisturePct(r: GummyFormulaIngredient): number {
   if (fp === "PC-RW-0010") return 0; // Pectin Classic CS 502
   if (fp === "PC-RW-0012") return 0; // Regular white granulated sugar
   if (fp === "PC-RW-0108") return 20; // Corn Syrup (NON GMO)
+  if (fp === "PC-RW-0011") return 20; // Corn syrup 42/43 white soluble
   // v85.13: this mirror had drifted -- the editor gained the tapioca
   // defaults in v85.6 and polyglycitol here, and a mirror that disagrees
   // hands the quote side a different carry-over water figure than the one

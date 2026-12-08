@@ -289,6 +289,7 @@ function carryOverDefaultMoisturePct(r: GummyFormulaIngredient): number {
   if (fp === "PC-RW-0010") return 0; // Pectin Classic CS 502
   if (fp === "PC-RW-0012") return 0; // Regular white granulated sugar
   if (fp === "PC-RW-0108") return 20; // Corn Syrup (NON GMO)
+  if (fp === "PC-RW-0011") return 20; // Corn syrup 42/43 white soluble
   // v85.6: tapioca syrup is 80% solids as purchased, so a fifth of what
   // goes in the kettle boils off. House standard, same figure as the corn
   // syrup above — operators were typing it on every pectin formula, and a

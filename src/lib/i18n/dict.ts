@@ -367,6 +367,7 @@ const en = {
   hubGroupProduction: "Production",
   hubGroupFulfillment: "Fulfillment",
   hubGroupPerformance: "Performance",
+  hubGroupPeople: "People",
   hubGroupSoon: "Coming soon",
   hubQuoteDesc: "Build a customer quote and push it to monday.",
   hubListsDesc: "Generate packing lists for outbound shipments.",
@@ -460,6 +461,13 @@ const en = {
   soStatusCancelled: "Discarded",
   soStatusFailed: "Failed",
   soStatusPending: "Not posted until you send it",
+  // ---- Directory (directory.pharmacenter.app) ----
+  navDirectory: "Directory",
+  hubDirectoryName: "Directory",
+  hubDirectoryDesc:
+    "Who works here, what they do, how to reach them, and who they report to.",
+  signInLedeDirectory:
+    "Everyone at PharmaCenter \u2014 titles, extensions, emails and the org chart, in one place.",
   // ---- Part issues (issues.pharmacenter.app) ----
   navIssues: "Part Issues",
   hubIssuesName: "Part Issues",
@@ -852,6 +860,7 @@ const es: typeof en = {
   hubGroupProduction: "Producción",
   hubGroupFulfillment: "Despacho",
   hubGroupPerformance: "Desempeño",
+  hubGroupPeople: "Personas",
   hubGroupSoon: "Próximamente",
   hubQuoteDesc: "Cree una cotización y envíela a monday.",
   hubListsDesc: "Genere listas de empaque para los envíos.",
@@ -945,6 +954,13 @@ const es: typeof en = {
   soStatusCancelled: "Descartado",
   soStatusFailed: "Falló",
   soStatusPending: "No se publica hasta que lo envíes",
+  // ---- Directorio (directory.pharmacenter.app) ----
+  navDirectory: "Directorio",
+  hubDirectoryName: "Directorio",
+  hubDirectoryDesc:
+    "Qui\u00e9n trabaja aqu\u00ed, qu\u00e9 hace, c\u00f3mo contactarlo y a qui\u00e9n reporta.",
+  signInLedeDirectory:
+    "Todo el equipo de PharmaCenter \u2014 cargos, extensiones, correos y el organigrama, en un solo lugar.",
   // ---- Problemas de producto (issues.pharmacenter.app) ----
   navIssues: "Problemas",
   hubIssuesName: "Problemas de producto",

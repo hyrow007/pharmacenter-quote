@@ -42,6 +42,9 @@ export type AppContext =
   // sales-order tracker, and an issue can be raised on a part with no open
   // order at all.
   | "issues"
+  // directory.pharmacenter.app -- who works here, what they do, how to reach
+  // them, and who they report to.
+  | "directory"
   // admin.pharmacenter.app -- the ecosystem's own index. The panel is an app;
   // what sits under it (Monday status, overhead bands) are its surfaces.
   | "admin"
@@ -77,6 +80,8 @@ export default async function AppHeader({ user, appContext }: Props) {
   const onOpportunityHost =
     host.startsWith("opportunity.") || host.startsWith("opportunities.");
   const onIssueHost = host.startsWith("issue.") || host.startsWith("issues.");
+  const onDirectoryHost =
+    host.startsWith("directory.") || host.startsWith("directories.");
   const onAdminHost = host.startsWith("admin.");
   // Hub hosts only: pharmacenter.app, pharmacenter.tools and their www.
   // Deliberately NOT a suffix test -- "quote.pharmacenter.app" ends with the
@@ -106,6 +111,8 @@ export default async function AppHeader({ user, appContext }: Props) {
           ? "opportunities"
         : onIssueHost
           ? "issues"
+        : onDirectoryHost
+          ? "directory"
         : onAdminHost
           ? "admin"
         : (appContext ??
@@ -155,6 +162,10 @@ export default async function AppHeader({ user, appContext }: Props) {
                 ? onIssueHost
                   ? "/"
                   : "/issues"
+              : ctx === "directory"
+                ? onDirectoryHost
+                  ? "/"
+                  : "https://directory.pharmacenter.app/"
               : ctx === "admin"
                 ? onAdminHost
                   ? "/"
@@ -181,6 +192,8 @@ export default async function AppHeader({ user, appContext }: Props) {
                 ? "Opportunities"
               : ctx === "issues"
                 ? "Part"
+              : ctx === "directory"
+                ? "Company"
               : ctx === "admin"
                 ? "Admin"
               : ctx === "packing-list"
@@ -205,6 +218,8 @@ export default async function AppHeader({ user, appContext }: Props) {
                 ? "Pipeline"
               : ctx === "issues"
                 ? "Issues"
+              : ctx === "directory"
+                ? "Directory"
               : ctx === "admin"
                 ? "Panel"
               : ctx === "packing-list"
@@ -271,6 +286,7 @@ export default async function AppHeader({ user, appContext }: Props) {
               onKpiHost={onKpiHost}
               onOpportunityHost={onOpportunityHost}
               onIssueHost={onIssueHost}
+              onDirectoryHost={onDirectoryHost}
               onAdminHost={onAdminHost}
               appContext={ctx}
               lang={lang}
