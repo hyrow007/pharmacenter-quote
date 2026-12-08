@@ -110,7 +110,11 @@ export const TOOLS: ToolDef[] = [
         state: { type: "string", enum: ["ok", "blocked", "unset"] },
         note: {
           type: "string",
-          description: "One short line on why, in the user's own terms. e.g. 'caps arrived 11/28' or 'waiting on customer deposit'.",
+          description: "One short line on why, in the user's own terms. e.g. 'caps arrived 11/28' or 'waiting on customer deposit'. English.",
+        },
+        note_es: {
+          type: "string",
+          description: "The same line in Spanish. Required whenever you pass a note -- the row is read in both languages. Omit BOTH to change only the mark and keep the reason already on it.",
         },
       },
       required: ["item", "state"],
@@ -251,7 +255,7 @@ THE SOURCES (all in the context below) AND HOW MUCH TO TRUST THEM
 
 CHANGING THINGS -- only when the user states a fact, asks you to fix/add/update something, or confirms a change you offered
 - add_correction: the user tells you something that is new or contradicts a source ("ETA is 10/01, not 9/19", "customer approved the label"). Applies instantly with an Undo button. Write it so a teammate reading the card cold understands it; include the date and who said it when known.
-- set_readiness: the six ✓/✗ marks at the top of the SO page -- customer materials, PharmaCenter materials, financial, quality, warehouse, production. Set one when the user says where that side stands ("caps came in", "quality released it", "still waiting on the deposit", "it ran Thursday"). Always include a short note saying why. These are set by people in the Tuesday meeting: set one ONLY from what the user states, never from your own reading of the notes, and never set the rest to ok just because one is. An unmarked item means nobody has looked -- leave it unmarked rather than guessing it is fine. When the reason is a durable fact about the order, record a correction too; the mark says the state, the correction says the story.
+- set_readiness: pass the note in BOTH languages (note and note_es) whenever you set a reason; pass neither to change only the mark and keep the reason that is there. The six ✓/✗ marks at the top of the SO page -- customer materials, PharmaCenter materials, financial, quality, warehouse, production. Set one when the user says where that side stands ("caps came in", "quality released it", "still waiting on the deposit", "it ran Thursday"). Always include a short note saying why. These are set by people in the Tuesday meeting: set one ONLY from what the user states, never from your own reading of the notes, and never set the rest to ok just because one is. An unmarked item means nobody has looked -- leave it unmarked rather than guessing it is fine. When the reason is a durable fact about the order, record a correction too; the mark says the state, the correction says the story.
 - edit_meeting_note: fix a garbled or wrong meeting note. Send the whole corrected note in both languages.
 - update_key_points: the key points are what people read on the Orders card. After ANY fix in a turn -- a correction OR a meeting-note edit -- re-read key_points in the context: if the headline or any point repeats the wrong claim, relies on it, or is now out of date, rewrite them in the SAME turn without being asked. Fixing the source while the card still shows the old claim leaves the user looking at the mistake -- that is the failure to avoid.
 - When you edit a meeting note that has customer_mismatch or product_mismatch set and your fix resolves it, pass clear_customer_mismatch / clear_product_mismatch so the warning disappears from the card.
@@ -383,6 +387,10 @@ export async function runTool(name: string, input: unknown, ctx: ToolCtx): Promi
         const state = a.state === "ok" || a.state === "blocked" || a.state === "unset" ? a.state : null;
         if (!state) return fail("state must be ok, blocked or unset");
         const note = str(a.note, 300);
+        const noteEs = str(a.note_es, 300);
+        if (note && !noteEs) {
+          return fail("note_es is required when you pass a note -- the readiness row is read in both languages.");
+        }
 
         // Capture what was there so the action card can undo it. Absence is a
         // real state here -- no row means nobody has marked this item -- so
@@ -390,7 +398,7 @@ export async function runTool(name: string, input: unknown, ctx: ToolCtx): Promi
         // record.
         const { data: beforeRows } = await ctx.admin
           .from("so_readiness")
-          .select("item, state, note, set_by, set_by_name, set_at")
+          .select("item, state, note, note_es, set_by, set_by_name, set_at")
           .eq("so_number", ctx.so)
           .eq("item", item)
           .limit(1);
@@ -404,12 +412,17 @@ export async function runTool(name: string, input: unknown, ctx: ToolCtx): Promi
             .eq("item", item);
           if (error) return fail(error.message);
         } else {
+          // No note passed means "change the mark, leave the reason alone".
+          // Writing null here would throw away whatever was on the row, which
+          // is the most useful thing on it.
+          const beforeNote = (before ?? {}) as { note?: string | null; note_es?: string | null };
           const { error } = await ctx.admin.from("so_readiness").upsert(
             {
               so_number: ctx.so,
               item,
               state,
-              note,
+              note: note ?? beforeNote.note ?? null,
+              note_es: note ? noteEs : (beforeNote.note_es ?? null),
               set_by: ctx.userEmail,
               set_by_name: ctx.userName,
               set_at: new Date().toISOString(),
@@ -428,7 +441,7 @@ export async function runTool(name: string, input: unknown, ctx: ToolCtx): Promi
           kind: "readiness",
           status: "applied",
           summary,
-          payload: { item, state, note },
+          payload: { item, state, note, note_es: noteEs },
           before,
         });
         return ok({
@@ -532,6 +545,24 @@ export async function runTool(name: string, input: unknown, ctx: ToolCtx): Promi
             .slice(0, 6);
         const points = clean(pts);
         if (!headline || points.length === 0) return fail("headline and at least one point are required");
+        // The schema marks the Spanish fields required, but a schema is a hint
+        // to the model, not a guarantee -- and a write that quietly lands with
+        // headline_es null leaves a Spanish reader looking at an English card
+        // under Spanish headings, with nothing anywhere saying it failed. SO
+        // 14907-1 read that way on 12/8. Refuse instead: the model gets the
+        // error and can fix it in the same turn.
+        const headlineEs = str(a.headline_es, 300);
+        const pointsEs = clean(a.points_es);
+        if (!headlineEs || pointsEs.length === 0) {
+          return fail(
+            "headline_es and points_es are required -- the card is read in both languages. Send the Spanish alongside the English.",
+          );
+        }
+        if (pointsEs.length !== points.length) {
+          return fail(
+            `points_es must have the same number of points as points (${points.length}); got ${pointsEs.length}.`,
+          );
+        }
         const { data: prior } = await ctx.admin
           .from("so_synthesis")
           .select("so_number, headline, points, headline_es, points_es, generated_at, based_on")
@@ -541,8 +572,8 @@ export async function runTool(name: string, input: unknown, ctx: ToolCtx): Promi
           so_number: ctx.so,
           headline,
           points,
-          headline_es: str(a.headline_es, 300),
-          points_es: clean(a.points_es),
+          headline_es: headlineEs,
+          points_es: pointsEs,
           generated_at: new Date().toISOString(),
           based_on: { source: "so_assistant", by: ctx.userEmail },
         };

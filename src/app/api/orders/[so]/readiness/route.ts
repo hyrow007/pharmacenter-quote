@@ -49,7 +49,7 @@ export async function POST(request: Request, { params }: Params) {
   if (!so)
     return NextResponse.json({ ok: false, error: "bad_so" }, { status: 400 });
 
-  let body: { item?: unknown; state?: unknown; note?: unknown };
+  let body: { item?: unknown; state?: unknown; note?: unknown; note_es?: unknown };
   try {
     body = (await request.json()) as typeof body;
   } catch {
@@ -79,18 +79,26 @@ export async function POST(request: Request, { params }: Params) {
     return NextResponse.json({ ok: true, item, state: "unset" });
   }
 
-  // Absent note -> keep whatever is there. Present but empty -> clear it.
+  // Absent note -> keep whatever is there, in both languages. Present but
+  // empty -> clear both. The two move together: a Spanish note left behind by
+  // a cleared English one would be a reason nobody can correct.
+  const clean = (v: unknown): string | null =>
+    typeof v === "string" && v.trim() ? v.trim() : null;
   let note: string | null;
+  let note_es: string | null;
   if (body.note === undefined) {
     const { data: existing } = await g.supabase
       .from("so_readiness")
-      .select("note")
+      .select("note, note_es")
       .eq("so_number", so)
       .eq("item", item)
       .maybeSingle();
-    note = (existing as { note: string | null } | null)?.note ?? null;
+    const row = existing as { note: string | null; note_es: string | null } | null;
+    note = row?.note ?? null;
+    note_es = row?.note_es ?? null;
   } else {
-    note = typeof body.note === "string" && body.note.trim() ? body.note.trim() : null;
+    note = clean(body.note);
+    note_es = note ? clean(body.note_es) : null;
   }
 
   const set_at = new Date().toISOString();
@@ -100,6 +108,7 @@ export async function POST(request: Request, { params }: Params) {
       item,
       state,
       note,
+      note_es,
       set_by: g.email,
       set_by_name: g.name,
       set_at,
@@ -114,5 +123,5 @@ export async function POST(request: Request, { params }: Params) {
     );
   }
 
-  return NextResponse.json({ ok: true, item, state, note, set_at, by: g.name ?? g.email });
+  return NextResponse.json({ ok: true, item, state, note, note_es, set_at, by: g.name ?? g.email });
 }

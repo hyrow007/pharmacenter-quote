@@ -12,6 +12,7 @@ import ReadinessRow, {
 } from "@/app/orders/_components/ReadinessRow";
 import { loadBoardOrder, neighbours } from "@/app/orders/_lib/boardOrder";
 import { describeFreshness } from "@/lib/freshness";
+import { translateStatus } from "@/lib/soStatus";
 import {
   loadOpenPartIssues,
   issuesByPart,
@@ -160,7 +161,7 @@ export default async function SalesOrderDetailPage({
   // in ReadinessRow for why that is a real state and not a default.
   const { data: readinessRaw } = await supabase
     .from("so_readiness")
-    .select("item, state, note, set_by, set_by_name, set_at")
+    .select("item, state, note, note_es, set_by, set_by_name, set_at")
     .eq("so_number", row.so_number);
   const readiness = (readinessRaw ?? []) as unknown as ReadinessMark[];
 
@@ -528,7 +529,10 @@ export default async function SalesOrderDetailPage({
               marginBottom: 18,
             }}
           >
-            <Fact label={t("factStatus")} value={row.status_name as string | null} />
+            <Fact
+              label={t("factStatus")}
+              value={translateStatus(row.status_name as string | null, t)}
+            />
             <Fact label={t("factPo")} value={row.customer_po as string | null} />
             <Fact
               label={t("factSalesman")}
@@ -562,6 +566,7 @@ export default async function SalesOrderDetailPage({
                 production: t("readyProduction"),
               } as Record<ReadinessItem, string>
             }
+            lang={lang}
             hint={{
               never: t("readyNever"),
               by: t("readyBy"),
@@ -832,7 +837,7 @@ export default async function SalesOrderDetailPage({
                           border: "1px solid var(--stone, #e3dcc9)",
                         }}
                       >
-                        {wo.status_name}
+                        {translateStatus(wo.status_name, t)}
                       </span>
                     ) : null}
                     {wo.product_num ? (
@@ -938,7 +943,7 @@ export default async function SalesOrderDetailPage({
                             color: "var(--teal-900, #0f4a56)",
                           }}
                         >
-                          {po.status_name}
+                          {translateStatus(po.status_name, t)}
                         </span>
                       ) : null}
                       <span

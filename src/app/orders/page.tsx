@@ -11,6 +11,7 @@ import { compareSoNumbers,
   ESTIMATE_STATUS_ID,
 } from "./_lib/boardOrder";
 import { describeFreshness } from "@/lib/freshness";
+import { translateStatus } from "@/lib/soStatus";
 import {
   loadOpenPartIssues,
   issuesByPart,
@@ -1744,31 +1745,6 @@ function formatShort(iso: string | null, lang?: "en" | "es"): string {
     month: "short",
     day: "numeric",
   });
-}
-
-// Fishbowl only sends English status strings ("Issued", "Fulfilled",
-// …). Map to the current locale for display. Falls back to the raw
-// string when unknown.
-function translateStatus(
-  status: string | null | undefined,
-  t: TFn,
-): string {
-  if (!status) return "";
-  const key = status.trim().toLowerCase();
-  const map: Record<string, string> = {
-    "estimate": t("statusEstimate"),
-    "issued": t("statusIssued"),
-    "in progress": t("statusInProgress"),
-    "fulfilled": t("statusFulfilled"),
-    "in process": t("statusInProcess"),
-    "unfulfilled": t("statusUnfulfilled"),
-    "partial": t("statusPartial"),
-    "closed short": t("statusClosedShort"),
-    "void": t("statusVoid"),
-    "cancelled": t("statusCancelled"),
-    "canceled": t("statusCancelled"),
-  };
-  return map[key] ?? status;
 }
 
 function formatMoney(v: number | null): string {

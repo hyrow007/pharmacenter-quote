@@ -29,6 +29,8 @@ export type ReadinessMark = {
   item: ReadinessItem;
   state: "ok" | "blocked";
   note: string | null;
+  /** Spanish of note. NULL means untranslated -- fall back to note. */
+  note_es?: string | null;
   set_by_name: string | null;
   set_by: string;
   set_at: string;
@@ -57,12 +59,19 @@ export default function ReadinessRow({
   initial,
   labels,
   hint,
+  lang,
 }: {
   so: string;
   initial: ReadinessMark[];
   labels: Record<ReadinessItem, string>;
   hint: { never: string; by: string; saving: string; failed: string };
+  lang: "en" | "es";
 }) {
+  // Falls back to the English note when there is no Spanish one: these rows
+  // predate note_es and nothing was backfilled, so an older reason shows in
+  // the language it was written in rather than vanishing.
+  const noteFor = (m: ReadinessMark | undefined): string | null =>
+    m ? (lang === "es" ? (m.note_es ?? m.note) : m.note) : null;
   const [marks, setMarks] = useState<Record<string, ReadinessMark | undefined>>(
     () => Object.fromEntries(initial.map((m) => [m.item, m])),
   );
@@ -114,6 +123,7 @@ export default function ReadinessRow({
               item,
               state: want,
               note: before?.note ?? null,
+              note_es: before?.note_es ?? null,
               set_by: "",
               set_by_name: null,
               set_at: new Date().toISOString(),
@@ -135,6 +145,7 @@ export default function ReadinessRow({
         set_at?: string;
         by?: string;
         note?: string | null;
+        note_es?: string | null;
       };
       if (!res.ok || !j.ok) throw new Error("write failed");
       if (want !== "unset" && j.set_at) {
@@ -143,9 +154,10 @@ export default function ReadinessRow({
           [item]: {
             item,
             state: want,
-            // The route echoes the note it kept, so a click that was only
+            // The route echoes the notes it kept, so a click that was only
             // meant to change the mark cannot drop the reason off the row.
             note: j.note !== undefined ? j.note : (before?.note ?? null),
+            note_es: j.note_es !== undefined ? j.note_es : (before?.note_es ?? null),
             set_by: j.by ?? "",
             set_by_name: j.by ?? null,
             set_at: j.set_at as string,
@@ -207,7 +219,7 @@ export default function ReadinessRow({
         const reason =
           failed === item
             ? hint.failed
-            : (mark?.note ?? (mark ? "" : hint.never));
+            : (noteFor(mark) ?? (mark ? "" : hint.never));
 
         return (
           <button
@@ -267,7 +279,7 @@ export default function ReadinessRow({
                 color:
                   failed === item
                     ? "#a33a28"
-                    : mark?.note
+                    : noteFor(mark)
                       ? "var(--ink-2, #415056)"
                       : "var(--ink-3, #8a9498)",
               }}
