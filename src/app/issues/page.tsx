@@ -4,7 +4,7 @@ import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import AppHeader from "../_components/AppHeader";
 import IssueChat from "./_components/IssueChat";
-import { PART_ISSUE_COLS, normalizePart, type PartIssue } from "@/lib/partIssues";
+import { PART_ISSUE_COLS, normalizeCustomer, normalizePart, type PartIssue } from "@/lib/partIssues";
 import { getLangFromCookie } from "@/lib/i18n/server";
 import { makeT } from "@/lib/i18n/dict";
 
@@ -86,6 +86,14 @@ export default async function IssuesPage() {
     }
   }
 
+  // customer -> their open orders.
+  const ordersByCustomer = new Map<string, SoLite[]>();
+  for (const o of orders) {
+    const key = normalizeCustomer(o.customer_name);
+    if (!key) continue;
+    ordersByCustomer.set(key, [...(ordersByCustomer.get(key) ?? []), o]);
+  }
+
   const parts = Array.from(new Set(issues.flatMap((i) => i.part_nums)));
   const descByPart = new Map<string, string>();
   if (parts.length) {
@@ -162,10 +170,14 @@ export default async function IssuesPage() {
           ) : (
             <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
               {open.map((i) => {
-                // Every open order carrying any of the issue's parts, once each.
+                // Every open order carrying any of the issue's parts or
+                // belonging to any of its customers, once each.
                 const affectedBySo = new Map<string, SoLite>();
                 for (const p of i.part_nums) {
                   for (const o of ordersByPart.get(normalizePart(p)) ?? []) affectedBySo.set(o.so_number, o);
+                }
+                for (const c of i.customer_names ?? []) {
+                  for (const o of ordersByCustomer.get(normalizeCustomer(c)) ?? []) affectedBySo.set(o.so_number, o);
                 }
                 const affected = Array.from(affectedBySo.values());
                 return (
@@ -196,6 +208,14 @@ export default async function IssuesPage() {
                         </span>
                         <span style={{ fontSize: 12, color: "var(--ink-3, #8a9498)" }}>
                           {descByPart.get(normalizePart(p)) ?? ""}
+                        </span>
+                      </div>
+                    ))}
+                    {(i.customer_names ?? []).map((c) => (
+                      <div key={c} style={{ display: "flex", gap: 8, alignItems: "baseline", flexWrap: "wrap" }}>
+                        <span style={{ fontSize: 13, fontWeight: 800, color: "#b4442f" }}>{c}</span>
+                        <span style={{ fontSize: 12, color: "var(--ink-3, #8a9498)" }}>
+                          {t("issueAllCustomerOrders")}
                         </span>
                       </div>
                     ))}
@@ -265,7 +285,7 @@ export default async function IssuesPage() {
                   }}
                 >
                   <span style={{ fontSize: 12, fontWeight: 800, color: "var(--ink-3, #8a9498)" }}>
-                    {i.part_nums.join(", ")}
+                    {[...i.part_nums, ...(i.customer_names ?? [])].join(", ")}
                   </span>
                   <span style={{ fontSize: 13, color: "var(--ink-2, #415056)", flex: 1 }}>{i.title}</span>
                   <span style={{ fontSize: 11, color: "var(--ink-3, #8a9498)" }}>

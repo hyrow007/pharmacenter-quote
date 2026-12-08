@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { PART_ISSUE_COLS, normalizePart, type PartIssue } from "@/lib/partIssues";
+import { PART_ISSUE_COLS, normalizeCustomer, normalizePart, type PartIssue } from "@/lib/partIssues";
 
 // What the issue assistant is given to work with, and the reads behind it.
 //
@@ -12,7 +12,16 @@ import { PART_ISSUE_COLS, normalizePart, type PartIssue } from "@/lib/partIssues
 
 export type IssueEvent = {
   id: string;
-  kind: "opened" | "edited" | "note" | "resolved" | "reopened" | "part_added" | "part_removed";
+  kind:
+    | "opened"
+    | "edited"
+    | "note"
+    | "resolved"
+    | "reopened"
+    | "part_added"
+    | "part_removed"
+    | "customer_added"
+    | "customer_removed";
   body: string | null;
   actor_email: string;
   actor_name: string | null;
@@ -51,6 +60,20 @@ export type PartFacts = {
   issues: PartIssue[];
 };
 
+export type CustomerFacts = {
+  /** As Fishbowl spells it on sales orders -- the spelling matching uses. */
+  customer_name: string;
+  /** false when the name matches no customer and no sales order. */
+  known: boolean;
+  /** Every open order of theirs -- all of them alert while the issue is open. */
+  open_orders: Array<{
+    so_number: string;
+    status_name: string | null;
+    date_first_ship: string | null;
+  }>;
+  issues: PartIssue[];
+};
+
 export type IssueContext = {
   issue:
     | (PartIssue & {
@@ -59,6 +82,8 @@ export type IssueContext = {
     | null;
   /** One entry per part the issue covers, in the issue's own order. */
   parts: PartFacts[];
+  /** One entry per customer the issue covers. */
+  customers: CustomerFacts[];
 };
 
 const PART_COLS =
@@ -199,6 +224,95 @@ export async function loadIssue(
   return { ...issue, events: (evs ?? []) as unknown as IssueEvent[] };
 }
 
+/**
+ * Find customers by name. Fishbowl's customer list (public.customers) plus the
+ * names actually on sales orders, because the order's customer_name is what
+ * an issue matches against -- a name that is in neither can never alert.
+ */
+export async function searchCustomers(
+  supabase: SupabaseClient,
+  query: string,
+  limit = 15,
+): Promise<string[]> {
+  const like = query.replace(/[%_,]/g, " ").trim();
+  if (!like) return [];
+  const [custRes, soRes] = await Promise.all([
+    supabase.from("customers").select("name").ilike("name", `%${like}%`).eq("active", true).limit(limit),
+    supabase
+      .from("fishbowl_sales_orders")
+      .select("customer_name")
+      .ilike("customer_name", `%${like}%`)
+      .limit(200),
+  ]);
+  const seen = new Map<string, string>();
+  // Sales-order spelling first: that is the one matching runs against.
+  for (const r of (soRes.data ?? []) as Array<{ customer_name: string | null }>) {
+    const n = r.customer_name?.trim();
+    if (n && !seen.has(normalizeCustomer(n))) seen.set(normalizeCustomer(n), n);
+  }
+  for (const r of (custRes.data ?? []) as Array<{ name: string | null }>) {
+    const n = r.name?.trim();
+    if (n && !seen.has(normalizeCustomer(n))) seen.set(normalizeCustomer(n), n);
+  }
+  const exact = normalizeCustomer(query);
+  return Array.from(seen.values())
+    .sort((a, b) => {
+      const ax = normalizeCustomer(a) === exact ? 0 : 1;
+      const bx = normalizeCustomer(b) === exact ? 0 : 1;
+      return ax - bx || a.localeCompare(b);
+    })
+    .slice(0, limit);
+}
+
+/** Everything known about one customer: their open orders and what is logged on them. */
+export async function loadCustomerFacts(
+  supabase: SupabaseClient,
+  name: string,
+): Promise<CustomerFacts> {
+  const key = normalizeCustomer(name);
+  const raw = name.trim();
+  const [custRes, soRes] = await Promise.all([
+    supabase.from("customers").select("name").ilike("name", raw).limit(1),
+    supabase
+      .from("fishbowl_sales_orders")
+      .select("so_number, customer_name, status_id, status_name, date_first_ship")
+      .ilike("customer_name", raw)
+      .limit(1000),
+  ]);
+  const soRows = ((soRes.data ?? []) as Array<{
+    so_number: string;
+    customer_name: string | null;
+    status_id: number | null;
+    status_name: string | null;
+    date_first_ship: string | null;
+  }>).filter((r) => normalizeCustomer(r.customer_name) === key);
+  const custRow = ((custRes.data ?? []) as Array<{ name: string }>)[0] ?? null;
+  const spelled = soRows[0]?.customer_name ?? custRow?.name ?? raw;
+  const spellings = Array.from(new Set([spelled, raw, custRow?.name].filter(Boolean))) as string[];
+  const { data: issueRows } = await supabase
+    .from("part_issues")
+    .select(PART_ISSUE_COLS)
+    .overlaps("customer_names", spellings)
+    .order("opened_at", { ascending: false })
+    .limit(50);
+  return {
+    customer_name: spelled,
+    known: Boolean(custRow) || soRows.length > 0,
+    open_orders: soRows
+      .filter((r) => r.status_id === 10 || r.status_id === 20 || r.status_id === 25)
+      .map((r) => ({ so_number: r.so_number, status_name: r.status_name, date_first_ship: r.date_first_ship }))
+      .sort((a, b) => (a.date_first_ship ?? "9999").localeCompare(b.date_first_ship ?? "9999")),
+    issues: (issueRows ?? []) as unknown as PartIssue[],
+  };
+}
+
+export async function loadCustomersFacts(
+  supabase: SupabaseClient,
+  names: string[],
+): Promise<CustomerFacts[]> {
+  return Promise.all(names.map((n) => loadCustomerFacts(supabase, n)));
+}
+
 /** Facts for every part an issue covers, in the issue's order. */
 export async function loadPartsFacts(
   supabase: SupabaseClient,
@@ -212,9 +326,12 @@ export async function loadIssueContext(
   supabase: SupabaseClient,
   issueId: string | null,
 ): Promise<IssueContext> {
-  if (!issueId) return { issue: null, parts: [] };
+  if (!issueId) return { issue: null, parts: [], customers: [] };
   const issue = await loadIssue(supabase, issueId);
-  if (!issue) return { issue: null, parts: [] };
-  const parts = await loadPartsFacts(supabase, issue.part_nums);
-  return { issue, parts };
+  if (!issue) return { issue: null, parts: [], customers: [] };
+  const [parts, customers] = await Promise.all([
+    loadPartsFacts(supabase, issue.part_nums),
+    loadCustomersFacts(supabase, issue.customer_names ?? []),
+  ]);
+  return { issue, parts, customers };
 }

@@ -14,8 +14,9 @@ import { describeFreshness } from "@/lib/freshness";
 import { translateStatus } from "@/lib/soStatus";
 import {
   loadOpenPartIssues,
-  issuesByPart,
+  indexIssues,
   issuesForOrder,
+  matchLabel,
 } from "@/lib/partIssues";
 import { getLangFromCookie } from "@/lib/i18n/server";
 import { makeT } from "@/lib/i18n/dict";
@@ -201,7 +202,7 @@ export default async function OrdersLandingPage() {
     loadOpenPartIssues(supabase),
   ]);
 
-  const partIssueIdx = issuesByPart(partIssues);
+  const partIssueIdx = indexIssues(partIssues);
 
   const rows = (soRes.data ?? []) as unknown as SoRow[];
 
@@ -940,7 +941,7 @@ export default async function OrdersLandingPage() {
                       // apply to estimates: the point of the register is that
                       // the problem outlives any one order, so it should be
                       // visible while the next one is still being quoted.
-                      const cardIssues = issuesForOrder(so.items, partIssueIdx);
+                      const cardIssues = issuesForOrder(so, partIssueIdx);
 
                       return (
                         <Link
@@ -1469,7 +1470,7 @@ export default async function OrdersLandingPage() {
                                       fontWeight: 700,
                                     }}
                                   >
-                                    {pi.matched_parts.join(", ")}
+                                    {matchLabel(pi)}
                                   </span>
                                   <span>{pi.title}</span>
                                 </span>

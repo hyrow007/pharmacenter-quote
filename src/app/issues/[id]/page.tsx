@@ -5,14 +5,15 @@ import { createClient } from "@/lib/supabase/server";
 import AppHeader from "../../_components/AppHeader";
 import IssueChat from "../_components/IssueChat";
 import IssueActions from "../_components/IssueActions";
-import { loadIssue, loadPartsFacts } from "../_lib/issueContext";
+import { loadCustomersFacts, loadIssue, loadPartsFacts } from "../_lib/issueContext";
 import { getLangFromCookie } from "@/lib/i18n/server";
 import { makeT } from "@/lib/i18n/dict";
 
 // /issues/[id] -- one part issue.
 //
 // The issue itself, who is exposed to it right now (every open order carrying
-// any of its parts), the activity log, and the chat it is discussed in. Anyone signed
+// any of its parts or belonging to any of its customers), the activity log,
+// and the chat it is discussed in. Anyone signed
 // in can resolve it; the log is what makes that safe.
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -23,9 +24,14 @@ export async function generateMetadata({ params }: Params) {
   const { id } = await params;
   if (!UUID_RE.test(id)) return { title: "Part Issues" };
   const supabase = await createClient();
-  const { data } = await supabase.from("part_issues").select("part_nums, title").eq("id", id).maybeSingle();
-  const row = data as { part_nums: string[]; title: string } | null;
-  return { title: row ? `${row.part_nums.join(", ")} — ${row.title}` : "Part Issues" };
+  const { data } = await supabase
+    .from("part_issues")
+    .select("part_nums, customer_names, title")
+    .eq("id", id)
+    .maybeSingle();
+  const row = data as { part_nums: string[]; customer_names: string[]; title: string } | null;
+  const targets = row ? [...row.part_nums, ...row.customer_names].join(", ") : "";
+  return { title: row ? `${targets} — ${row.title}` : "Part Issues" };
 }
 
 function fmtStamp(iso: string, lang: string): string {
@@ -66,8 +72,12 @@ export default async function IssuePage({ params }: Params) {
 
   const issue = await loadIssue(supabase, id);
   if (!issue) notFound();
-  const parts = await loadPartsFacts(supabase, issue.part_nums);
-  const multi = parts.length > 1;
+  const [parts, customers] = await Promise.all([
+    loadPartsFacts(supabase, issue.part_nums),
+    loadCustomersFacts(supabase, issue.customer_names ?? []),
+  ]);
+  // Say which target each order matched whenever there is more than one way to match.
+  const multi = parts.length + customers.length > 1;
 
   // Every open order carrying any of the issue's parts, each order once, with
   // the issue's parts it carries -- an order with two of them is one exposure.
@@ -76,8 +86,22 @@ export default async function IssuePage({ params }: Params) {
     customer_name: string | null;
     date_first_ship: string | null;
     lines: Array<{ part_num: string; qty: number | null; uom: string | null }>;
+    viaCustomer: boolean;
   };
   const exposedBySo = new Map<string, Exposed>();
+  for (const c of customers) {
+    for (const o of c.open_orders) {
+      const cur = exposedBySo.get(o.so_number) ?? {
+        so_number: o.so_number,
+        customer_name: c.customer_name,
+        date_first_ship: o.date_first_ship,
+        lines: [],
+        viaCustomer: true,
+      };
+      cur.viaCustomer = true;
+      exposedBySo.set(o.so_number, cur);
+    }
+  }
   for (const p of parts) {
     for (const o of p.open_orders) {
       const cur = exposedBySo.get(o.so_number) ?? {
@@ -85,6 +109,7 @@ export default async function IssuePage({ params }: Params) {
         customer_name: o.customer_name,
         date_first_ship: o.date_first_ship,
         lines: [],
+        viaCustomer: false,
       };
       cur.lines.push({ part_num: p.part_num, qty: o.qty_ordered, uom: p.uom });
       exposedBySo.set(o.so_number, cur);
@@ -114,6 +139,8 @@ export default async function IssuePage({ params }: Params) {
     reopened: t("issueEvtReopened"),
     part_added: t("issueEvtPartAdded"),
     part_removed: t("issueEvtPartRemoved"),
+    customer_added: t("issueEvtCustomerAdded"),
+    customer_removed: t("issueEvtCustomerRemoved"),
   };
 
   return (
@@ -143,7 +170,7 @@ export default async function IssuePage({ params }: Params) {
             >
               {resolved ? t("issueStateResolved") : t("issueStateOpen")}
             </span>
-            {multi ? (
+            {parts.length > 1 ? (
               <span style={{ fontSize: 12, fontWeight: 700, color: "var(--ink-3, #8a9498)" }}>
                 {t("issuePartsCount", { n: String(parts.length) })}
               </span>
@@ -165,6 +192,14 @@ export default async function IssuePage({ params }: Params) {
                 {p.description ? (
                   <span style={{ fontSize: 13, color: "var(--ink-3, #8a9498)" }}>{p.description}</span>
                 ) : null}
+              </div>
+            ))}
+            {customers.map((c) => (
+              <div key={c.customer_name} style={{ display: "flex", gap: 10, alignItems: "baseline", flexWrap: "wrap" }}>
+                <span style={{ fontSize: 15, fontWeight: 800, color: "var(--teal-900, #0f4a56)" }}>
+                  {c.customer_name}
+                </span>
+                <span style={{ fontSize: 13, color: "var(--ink-3, #8a9498)" }}>{t("issueAllCustomerOrders")}</span>
               </div>
             ))}
           </div>
@@ -281,6 +316,11 @@ export default async function IssuePage({ params }: Params) {
                   <span style={{ fontSize: 13, color: "var(--ink-2, #415056)", flex: 1 }}>
                     {o.customer_name ?? "—"}
                   </span>
+                  {o.viaCustomer && multi ? (
+                    <span style={{ fontSize: 11.5, fontWeight: 700, color: "#b4442f" }}>
+                      {t("issueViaCustomer")}
+                    </span>
+                  ) : null}
                   {o.lines.map((l) => (
                     <span
                       key={l.part_num}

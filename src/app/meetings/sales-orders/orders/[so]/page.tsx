@@ -15,8 +15,9 @@ import { describeFreshness } from "@/lib/freshness";
 import { translateStatus } from "@/lib/soStatus";
 import {
   loadOpenPartIssues,
-  issuesByPart,
+  indexIssues,
   issuesForOrder,
+  matchLabel,
   issueHref,
 } from "@/lib/partIssues";
 
@@ -165,15 +166,13 @@ export default async function SalesOrderDetailPage({
     .eq("so_number", row.so_number);
   const readiness = (readinessRaw ?? []) as unknown as ReadinessMark[];
 
-  // Open production issues on any part this order carries. Raised in the
-  // issue register (issues.pharmacenter.app) against the part number, so the
-  // same warning follows the part onto every order that includes it -- which
-  // is the point: the tooling that did not fit last month is still the
-  // tooling that will not fit next month.
-  const partIssues = issuesForOrder(
-    row.items,
-    issuesByPart(await loadOpenPartIssues(supabase)),
-  );
+  // Open issues on any part this order carries, or on this order's customer.
+  // Raised in the issue register against parts and/or customers, so the same
+  // warning follows them onto every order that includes them -- the tooling
+  // that did not fit last month is still the tooling that will not fit next
+  // month, and the customer whose cards arrived late last time is the same
+  // customer this time.
+  const partIssues = issuesForOrder(row, indexIssues(await loadOpenPartIssues(supabase)));
 
   // Work orders for this SO. Unlike the PO link above, this one is
   // INFERRED: PharmaCenter does not fill Fishbowl's mo.soId or
@@ -614,7 +613,7 @@ export default async function SalesOrderDetailPage({
                           color: "#7d2a18",
                         }}
                       >
-                        {pi.matched_parts.join(", ")}
+                        {matchLabel(pi)}
                       </span>
                       <span
                         style={{

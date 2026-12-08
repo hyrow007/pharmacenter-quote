@@ -2,11 +2,14 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 // Part issues, as every other app reads them.
 //
-// An issue is raised against one or more PART NUMBERS, not a sales order, and
-// it alerts on every open order carrying ANY of those parts until someone
-// resolves it. One problem often touches several products -- the same
-// blister tooling runs several SKUs -- so an issue carries a list
-// (part_nums), with one title, one log and one resolution. The
+// An issue is raised against one or more PART NUMBERS and/or one or more
+// CUSTOMERS -- never against a single sales order -- and it alerts on every
+// open order that carries ANY listed part OR belongs to ANY listed customer,
+// until someone resolves it. One problem often touches several products (the
+// same blister tooling runs several SKUs), and some problems are about the
+// customer rather than any product (their supplied components always arrive
+// late, their artwork always needs a second proof). Either way it is one
+// issue: one title, one log, one resolution. The
 // register itself lives at issues.pharmacenter.app; this file is the read
 // side that Orders -- and later Dielines, Yields, Quote -- use to surface the
 // flag where the part shows up.
@@ -17,8 +20,14 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 export type PartIssue = {
   id: string;
-  /** Every part this issue covers. Never empty. */
+  /** Parts this issue covers. May be empty when it targets customers. */
   part_nums: string[];
+  /**
+   * Customers this issue covers, as Fishbowl spells them -- every order of
+   * theirs is flagged. May be empty when it targets parts. The two lists
+   * together are never empty.
+   */
+  customer_names: string[];
   title: string;
   detail: string | null;
   noticed_on_so: string | null;
@@ -32,7 +41,7 @@ export type PartIssue = {
 };
 
 export const PART_ISSUE_COLS =
-  "id, part_nums, title, detail, noticed_on_so, opened_by, opened_by_name, " +
+  "id, part_nums, customer_names, title, detail, noticed_on_so, opened_by, opened_by_name, " +
   "opened_at, resolved_at, resolved_by, resolved_by_name, resolution";
 
 /**
@@ -47,6 +56,11 @@ export const ISSUES_BASE = "https://quote.pharmacenter.app/issues";
 
 export function issueHref(id: string): string {
   return `${ISSUES_BASE}/${id}`;
+}
+
+/** Customer names compare case- and whitespace-insensitively. */
+export function normalizeCustomer(raw: string | null | undefined): string {
+  return (raw ?? "").trim().replace(/\s+/g, " ").toUpperCase();
 }
 
 /** Part numbers compare case- and space-insensitively; Fishbowl is inconsistent. */
@@ -79,41 +93,84 @@ export function issuesByPart(rows: PartIssue[]): Map<string, PartIssue[]> {
   return out;
 }
 
-/** An issue that applies to an order, with the order's parts that triggered it. */
+/** Open issues grouped by normalized customer name. */
+export function issuesByCustomer(rows: PartIssue[]): Map<string, PartIssue[]> {
+  const out = new Map<string, PartIssue[]>();
+  for (const r of rows) {
+    for (const c of new Set((r.customer_names ?? []).map(normalizeCustomer))) {
+      if (!c) continue;
+      out.set(c, [...(out.get(c) ?? []), r]);
+    }
+  }
+  return out;
+}
+
+/** Both lookups, built once per page from the open set. */
+export type IssueIndex = {
+  byPart: Map<string, PartIssue[]>;
+  byCustomer: Map<string, PartIssue[]>;
+};
+
+export function indexIssues(rows: PartIssue[]): IssueIndex {
+  return { byPart: issuesByPart(rows), byCustomer: issuesByCustomer(rows) };
+}
+
+/** An issue that applies to an order, with what about the order triggered it. */
 export type OrderPartIssue = PartIssue & {
-  /** The issue's parts that this order actually carries -- what to show on the alert. */
+  /** The issue's parts that this order actually carries. */
   matched_parts: string[];
+  /** The order's customer, when the issue flags that customer's orders. */
+  matched_customer: string | null;
 };
 
 /**
  * The open issues that apply to one sales order: any issue naming a part that
- * appears on a line of that order. An issue covering two parts the order
- * carries comes back ONCE, with both in matched_parts -- one alert per
- * problem, not one per line.
+ * appears on a line of that order, or naming the order's customer. An issue
+ * that matches several ways comes back ONCE, with every reason recorded --
+ * one alert per problem, not one per line.
  *
- * Takes the SO's items as the mirror stores them (a JSON array on
- * fishbowl_sales_orders). Lines are filtered to real product lines -- sale
- * (10) and drop ship (30) -- the same rule the cards and the detail page use,
- * so a note or discount line can never drag an alert in.
+ * Lines are filtered to real product lines -- sale (10) and drop ship (30) --
+ * the same rule the cards and the detail page use, so a note or discount line
+ * can never drag an alert in.
  */
 export function issuesForOrder(
-  items: Array<{ type_id?: number | null; product_num?: string | null }> | null,
-  byPart: Map<string, PartIssue[]>,
+  order: {
+    customer_name?: string | null;
+    items: Array<{ type_id?: number | null; product_num?: string | null }> | null;
+  },
+  index: IssueIndex,
 ): OrderPartIssue[] {
-  if (!items || byPart.size === 0) return [];
+  if (index.byPart.size === 0 && index.byCustomer.size === 0) return [];
   const byId = new Map<string, OrderPartIssue>();
-  for (const it of items) {
+  const entry = (h: PartIssue): OrderPartIssue => {
+    const cur = byId.get(h.id) ?? { ...h, matched_parts: [], matched_customer: null };
+    byId.set(h.id, cur);
+    return cur;
+  };
+
+  const cust = normalizeCustomer(order.customer_name);
+  if (cust) {
+    for (const h of index.byCustomer.get(cust) ?? []) {
+      const e = entry(h);
+      e.matched_customer = h.customer_names.find((c) => normalizeCustomer(c) === cust) ?? order.customer_name ?? cust;
+    }
+  }
+
+  for (const it of order.items ?? []) {
     const type = it?.type_id;
     if (type !== 10 && type !== 30) continue;
     const key = normalizePart(it?.product_num);
-    const hits = byPart.get(key);
-    if (!hits) continue;
-    for (const h of hits) {
-      const cur = byId.get(h.id) ?? { ...h, matched_parts: [] };
+    for (const h of index.byPart.get(key) ?? []) {
+      const e = entry(h);
       const shown = h.part_nums.find((p) => normalizePart(p) === key) ?? key;
-      if (!cur.matched_parts.includes(shown)) cur.matched_parts.push(shown);
-      byId.set(h.id, cur);
+      if (!e.matched_parts.includes(shown)) e.matched_parts.push(shown);
     }
   }
   return Array.from(byId.values());
+}
+
+/** What to print on an alert for why it applies: the parts, else the customer. */
+export function matchLabel(i: OrderPartIssue): string {
+  if (i.matched_parts.length) return i.matched_parts.join(", ");
+  return i.matched_customer ?? "";
 }
