@@ -60,6 +60,9 @@ export type DraftPackage = {
 };
 
 export type Draft = {
+  /** Inbound: `recipient` is the party SENDING the box, and it ships to
+   *  PharmaCenter (Davie) on PharmaCenter's account. The label goes to them. */
+  inbound: boolean;
   recipientId: string | null;
   recipient: DraftRecipient;
   purpose: Purpose;
@@ -184,11 +187,14 @@ export function checkDraft(raw: unknown): { draft: Draft; problems: string[] } {
   const serviceType = str(r.serviceType, 40) ?? "";
   if (!/^[A-Z0-9_]+$/.test(serviceType)) problems.push("service");
 
-  const payer = r.payer === "recipient" ? "recipient" : "shipper";
+  const inbound = bool(r.inbound);
+  // Inbound is billed to PharmaCenter: "recipient pays" would mean us anyway.
+  const payer = !inbound && r.payer === "recipient" ? "recipient" : "shipper";
   const payerAccount = str(r.payerAccount, 12);
   if (payer === "recipient" && !(payerAccount && /^\d{9}$/.test(payerAccount))) problems.push("payer_account");
 
   const draft: Draft = {
+    inbound,
     recipientId: uuid(r.recipientId),
     recipient,
     purpose: purpose ?? "other",
@@ -208,6 +214,9 @@ export function checkDraft(raw: unknown): { draft: Draft; problems: string[] } {
     quotedCurrency: str(r.quotedCurrency, 3),
     customs: null,
   };
-  if (isInternational(draft)) draft.customs = checkCustoms(r.customs, problems);
+  // Inbound is domestic only for now: an import into the US needs a broker
+  // and the other side's paperwork, which this app does not do.
+  if (inbound && isInternational(draft)) problems.push("inbound_domestic_only");
+  else if (isInternational(draft)) draft.customs = checkCustoms(r.customs, problems);
   return { draft, problems };
 }

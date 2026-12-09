@@ -108,6 +108,7 @@ export const TOOLS: ToolDef[] = [
         residential: { type: "boolean" },
         packages: { type: "array", items: packageSchema, minItems: 1 },
         customs: { ...customsSchema, description: "Required for destinations outside the US and its territories." },
+        inbound: { type: "boolean", description: "True when the address is the SENDER shipping to PharmaCenter (inbound label)." },
       },
       required: ["address", "packages"],
     },
@@ -119,6 +120,11 @@ export const TOOLS: ToolDef[] = [
     input_schema: {
       type: "object",
       properties: {
+        inbound: {
+          type: "boolean",
+          description:
+            "True for an INBOUND label: the party in `recipient` is the SENDER and the box ships from them TO PharmaCenter in Davie, on PharmaCenter's account. US only.",
+        },
         recipientId: { type: "string", description: "Address-book id, if the recipient came from there." },
         recipient: {
           type: "object",
@@ -222,6 +228,7 @@ How shipping works here:
 - Weight: never assume it, not even a preset's saved weight. Ask with offer_replies: "Under 1 lb", "1–2 lb", "2–3 lb", "Over 3 lb (I'll type it)" (in the person's language). Use the TOP of the chosen range as the package weight (1, 2 or 3 lb): FedEx bills whole pounds rounded up, so this costs the same and avoids a weight adjustment later. Over 3 lb: ask for the number.
 - Validate every new or changed address with validate_address before quoting. If FedEx suggests a correction, show it and use it once the person agrees. Pass validated=true in set_draft only for an address that resolved.
 - If FedEx can't fully verify a US address (not resolved, MIXED business/residential, a suite it doesn't know), say so in one line and ask with offer_replies: "Ship to it as entered" / "Fix the address". On "Ship to it as entered", set recipient.acceptUnverified=true in set_draft (keep validated=false) and carry on; the person takes responsibility for the address. For a MIXED address at a company, set residential=false.
+- INBOUND labels (something coming TO PharmaCenter: a vendor sending materials or samples, a customer returning something, a label made the wrong way round): set inbound=true in set_draft and get_rates. Then the "recipient" fields hold the party SENDING the box (their address is where FedEx picks it up), and the label ships to PharmaCenter, Davie, billed to PharmaCenter's account. Say "from <them> to PharmaCenter" in replies. It is US-only: refuse inbound from abroad (an import needs a customs broker) and say so. The person will email the PDF to the sender to print and stick on the box; FedEx's pickup from this app is only for Davie, so the sender drops it off or has their own pickup. Their phone: ask, or with offer_replies "Use PharmaCenter's number" / "I'll type it". The approval rule is the same. When the person asks how to handle a shipment that is coming to us, or to "invert" or "reverse" an earlier one, this is what they mean.
 - Quote with get_rates, then recommend one service in a sentence (the cheapest that arrives in time) and let the person choose. Labels PharmaCenter pays for over $${APPROVAL_THRESHOLD_USD} go to an admin for approval; mention it when a rate is over that.
 International (anywhere outside the 50 states and DC — Puerto Rico and the US territories COUNT as international, because FedEx only offers its international services there) needs customs details. Collect them in the same conversation and put them in set_draft's "customs":
 - What is in the box, as lines from this house list (item key = what it covers):
@@ -356,8 +363,8 @@ export async function runTool(name: string, input: unknown, ctx: ToolCtx): Promi
       }
       case "get_rates": {
         const ad = (a.address ?? {}) as Record<string, any>;
-        const { draft } = checkDraft({ recipient: { ...ad, residential: a.residential }, packages: a.packages, customs: a.customs });
-        const r = await getRates({ recipient: draft.recipient, packages: draft.packages, customs: draft.customs });
+        const { draft } = checkDraft({ recipient: { ...ad, residential: a.residential }, packages: a.packages, customs: a.customs, inbound: a.inbound });
+        const r = await getRates({ recipient: draft.recipient, packages: draft.packages, customs: draft.customs, inbound: draft.inbound });
         if (!r.ok) return fail(r.detail ? `${r.error}: ${r.detail}` : r.error);
         return j({
           rates: r.rates,

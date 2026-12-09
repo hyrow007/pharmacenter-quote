@@ -38,6 +38,7 @@ export type LabelListRow = {
   payer?: string | null;
   fedex_error: { error?: string; detail?: string | null; invoice?: string } | null;
   pickup?: PickupInfo | null;
+  inbound?: boolean | null;
 };
 
 // A shipment made on fedex.com and imported from Ship Manager's report:
@@ -140,6 +141,7 @@ export default function LabelTables({
     const x = r.recipient_snapshot ?? {};
     return (
       <>
+        {r.inbound ? <div className={s.muted}>{t("inboundFrom")}</div> : null}
         <b>{x.company ?? x.contactName ?? "—"}</b>
         <div className={s.muted}>{[x.city, x.stateProvince, x.countryCode].filter(Boolean).join(", ")}</div>
       </>
@@ -367,7 +369,7 @@ export default function LabelTables({
                           {t("howToSend")}
                         </button>
                       ) : null}
-                      {r.status === "created" && r.environment === "live" && (admin || r.requested_by === me) ? (
+                      {r.status === "created" && r.environment === "live" && !r.inbound && (admin || r.requested_by === me) ? (
                         <button type="button" className={s.ghostSm} onClick={() => setPickId(pickId === r.id ? null : r.id)}>
                           {t("pickupBtn")}
                         </button>
@@ -403,6 +405,7 @@ export default function LabelTables({
                           recipientPays={r.payer === "recipient"}
                           appInvoice={!r.invoice_path}
                           service={r.service_type}
+                          inbound={!!r.inbound}
                         />
                       </td>
                     </tr>

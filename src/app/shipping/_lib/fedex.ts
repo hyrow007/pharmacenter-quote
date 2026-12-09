@@ -140,6 +140,17 @@ const shipperBlock = () => ({
   address: fxAddress(SHIPPER),
 });
 
+/** The other party as a FedEx contact + address (the shipper on an inbound label). */
+const partyBlock = (r: DraftRecipient) => ({
+  contact: {
+    personName: ascii(r.contactName ?? r.company),
+    ...(r.company ? { companyName: ascii(r.company) } : {}),
+    phoneNumber: (r.phone ?? "").replace(/[^\d+]/g, ""),
+    ...(r.email ? { emailAddress: r.email } : {}),
+  },
+  address: fxAddress(r),
+});
+
 // ---------------------------------------------------------------- validate
 
 export type Validated = {
@@ -258,15 +269,23 @@ export function shipDate(now = new Date()): string {
 export type Rate = { serviceType: string; serviceName: string | null; cost: number; currency: string; transitDays: string | null };
 
 export async function getRates(
-  d: Pick<Draft, "recipient" | "packages"> & { serviceType?: string | null; customs?: Customs | null },
+  d: Pick<Draft, "recipient" | "packages"> & { serviceType?: string | null; customs?: Customs | null; inbound?: boolean },
 ): Promise<{ ok: true; rates: Rate[] } | FedexError> {
   const c = creds();
   if (!c) return { ok: false, error: "fedex_not_configured" };
   const out = await call("POST", "/rate/v1/rates/quotes", {
     accountNumber: { value: c.account },
     requestedShipment: {
-      shipper: { address: fxAddress(SHIPPER) },
-      recipient: { address: { ...fxAddress(d.recipient), residential: d.recipient.residential === true } },
+      // Inbound: the other party ships TO PharmaCenter on PharmaCenter's account.
+      ...(d.inbound
+        ? {
+            shipper: { address: fxAddress(d.recipient) },
+            recipient: { address: { ...fxAddress(SHIPPER), residential: false } },
+          }
+        : {
+            shipper: { address: fxAddress(SHIPPER) },
+            recipient: { address: { ...fxAddress(d.recipient), residential: d.recipient.residential === true } },
+          }),
       pickupType: "DROPOFF_AT_FEDEX_LOCATION",
       shipDateStamp: shipDate(),
       ...(d.serviceType ? { serviceType: d.serviceType } : {}),
@@ -332,8 +351,11 @@ export async function createShipment(d: Draft): Promise<Created | FedexError> {
     labelResponseOptions: "LABEL",
     accountNumber: { value: c.account },
     requestedShipment: {
-      shipper: shipperBlock(),
-      recipients: [
+      // Inbound (d.inbound): the other party is the shipper and PharmaCenter
+      // the recipient; still billed to PharmaCenter's account (SENDER = the
+      // accountNumber above, as fedex.com's "bill my account" does).
+      shipper: d.inbound ? partyBlock(r) : shipperBlock(),
+      recipients: d.inbound ? [{ ...shipperBlock(), address: { ...fxAddress(SHIPPER), residential: false } }] : [
         {
           contact: {
             personName: ascii(r.contactName ?? r.company),

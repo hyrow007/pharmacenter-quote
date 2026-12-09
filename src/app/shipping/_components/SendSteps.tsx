@@ -16,10 +16,40 @@ type Props = {
   recipientPays?: boolean;
   appInvoice?: boolean; // FedEx sent no invoice: the app's one is used
   service?: string | null;
+  inbound?: boolean;
 };
 
-export default function SendSteps({ lang, international, signature, recipientPays, appInvoice, service }: Props) {
+export default function SendSteps({ lang, international, signature, recipientPays, appInvoice, service, inbound }: Props) {
   const es = lang === "es";
+  if (inbound) {
+    const steps = es
+      ? [
+          "Esta etiqueta es para que el remitente nos envíe la caja a PharmaCenter. La paga PharmaCenter.",
+          "Abra el PDF (botón PDF) y envíelo por correo al remitente.",
+          "El remitente la imprime en una hoja carta, tamaño real (100 %), la dobla por la línea y la pega plana en la cara más grande de la caja, quitando cualquier etiqueta vieja.",
+          "El remitente la entrega en un local de FedEx o al chofer de FedEx que pase por su dirección (la recolección de esta app es solo para Davie).",
+          "Copie el rastreo (botón de copiar) para avisarle y para seguirla.",
+          "¿Ya no se va a usar? Anúlela aquí — una etiqueta que no se usa ni se anula puede cobrarse.",
+        ]
+      : [
+          "This label is for the sender to ship the box TO PharmaCenter. It is billed to PharmaCenter.",
+          "Open the PDF (PDF button) and email it to the sender.",
+          "They print it on one letter page at actual size (100%), fold it on the line and tape it flat on the largest side of the box, removing any old labels.",
+          "They drop it at a FedEx location or hand it to a FedEx driver at their address (this app's pickup is only for Davie).",
+          "Copy the tracking (copy button) to send them and to follow it.",
+          "Not used after all? Void it here — a label that is neither used nor voided can be billed.",
+        ];
+    return (
+      <div style={{ marginTop: 10 }}>
+        <b>{es ? "Cómo enviarlo" : "How to send it"}</b>
+        <ol style={{ margin: "6px 0 0", paddingLeft: 20, lineHeight: 1.5 }}>
+          {steps.map((x, i) => (
+            <li key={i}>{x}</li>
+          ))}
+        </ol>
+      </div>
+    );
+  }
   const ground = /GROUND|HOME_DELIVERY/.test(service ?? "");
   const steps: string[] = [];
   if (!international) {

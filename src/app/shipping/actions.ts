@@ -67,7 +67,7 @@ async function earlierToSameRecipient(
 }
 
 const LABEL_COLS =
-  "id, environment, status, purpose, purpose_note, customer_id, vendor_id, so_number, recipient_id, recipient_snapshot, contents, packages, international, service_type, payer, payer_account, signature_required, saturday_delivery, rated_cost, requested_by, approval_required, tracking_number, customs, rate_detail";
+  "id, environment, status, purpose, purpose_note, customer_id, vendor_id, so_number, recipient_id, recipient_snapshot, contents, packages, international, service_type, payer, payer_account, signature_required, saturday_delivery, rated_cost, requested_by, approval_required, tracking_number, customs, rate_detail, inbound";
 
 type LabelRow = {
   id: string;
@@ -94,10 +94,12 @@ type LabelRow = {
   requested_by: string;
   approval_required: boolean;
   tracking_number: string | null;
+  inbound: boolean | null;
 };
 
 function rowToDraft(r: LabelRow): Draft {
   return {
+    inbound: r.inbound === true,
     recipientId: r.recipient_id,
     recipient: r.recipient_snapshot,
     purpose: r.purpose,
@@ -204,6 +206,7 @@ export async function submitShipment(raw: unknown, confirmSecond = false): Promi
     packages: draft.packages,
     serviceType: draft.serviceType,
     customs: draft.customs,
+    inbound: draft.inbound,
   });
   if (!rated.ok) return { ok: false, error: rated.error, detail: rated.detail };
   const rate = rated.rates.find((r) => r.serviceType === draft.serviceType);
@@ -293,6 +296,7 @@ export async function submitShipment(raw: unknown, confirmSecond = false): Promi
       contents: draft.contents,
       packages: draft.packages,
       international: intl,
+      inbound: draft.inbound,
       customs: draft.customs,
       service_type: draft.serviceType,
       payer: draft.payer,

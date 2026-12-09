@@ -199,7 +199,7 @@ export default function ShipDesk({ lang }: { lang: Lang }) {
           <p className={s.muted}>{t("draftEmpty")}</p>
         ) : (
           <dl className={s.fields}>
-            <dt>{t("to")}</dt>
+            <dt>{draft.inbound ? t("from") : t("to")}</dt>
             <dd>
               <b>{r?.company ?? r?.contactName ?? "—"}</b>
               {r?.company && r.contactName ? <div>{r.contactName}</div> : null}
@@ -213,6 +213,15 @@ export default function ShipDesk({ lang }: { lang: Lang }) {
                 {r?.residential == null ? "" : ` · ${r.residential ? t("residential") : t("business")}`}
               </div>
             </dd>
+            {draft.inbound ? (
+              <>
+                <dt>{t("to")}</dt>
+                <dd>
+                  <b>PharmaCenter</b>
+                  <div className={s.muted}>{t("inboundToUs")}</div>
+                </dd>
+              </>
+            ) : null}
             <dt>{t("purpose")}</dt>
             <dd>
               {t(`p_${draft.purpose}` as SKey)}
@@ -315,8 +324,9 @@ export default function ShipDesk({ lang }: { lang: Lang }) {
                   signature={!!draft?.signatureRequired}
                   recipientPays={draft?.payer === "recipient"}
                   service={draft?.serviceType}
+                  inbound={!!draft?.inbound}
                 />
-                <PickupPanel lang={lang} labelId={result.id} />
+                {draft?.inbound ? null : <PickupPanel lang={lang} labelId={result.id} />}
               </div>
             ) : result.status === "pending_approval" ? (
               <p className={s.success}>{t("pendingMade", { cost: money(result.cost) })}</p>
