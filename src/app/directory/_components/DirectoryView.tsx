@@ -7,9 +7,10 @@
 import { useMemo, useState, useTransition } from "react";
 import type { Lang } from "@/lib/i18n/dict";
 import { DEPT_ORDER, deptLabel, makeDT, type DT } from "../_lib/i18n";
-import { byOrder, isSharedExtension, type DirectoryEntry } from "../_lib/entries";
+import { isSharedExtension, type DirectoryEntry } from "../_lib/entries";
 import { markLeft, saveEntry, type SaveResult } from "../actions";
 import styles from "../directory.module.css";
+import OrgChart from "./OrgChart";
 
 type Props = { entries: DirectoryEntry[]; lang: Lang; admin: boolean };
 
@@ -112,7 +113,7 @@ export default function DirectoryView({ entries, lang, admin }: Props) {
           ) : null}
         </>
       ) : (
-        <OrgChart entries={entries} highlight={q.trim() ? new Set(people.map((p) => p.id)) : null} t={t} />
+        <OrgChart entries={entries} highlight={q.trim() ? new Set(people.map((p) => p.id)) : null} t={t} lang={lang} />
       )}
     </div>
   );
@@ -170,45 +171,6 @@ function Card({
         {!hasContact ? <li className={styles.meta}>{t("noContact")}</li> : null}
       </ul>
     </article>
-  );
-}
-
-function OrgChart({ entries, highlight, t }: { entries: DirectoryEntry[]; highlight: Set<string> | null; t: DT }) {
-  const people = entries.filter((e) => e.kind === "person");
-  const kids = new Map<string | null, DirectoryEntry[]>();
-  for (const p of people) {
-    const k = p.manager_id && people.some((x) => x.id === p.manager_id) ? p.manager_id : null;
-    if (!kids.has(k)) kids.set(k, []);
-    kids.get(k)!.push(p);
-  }
-  for (const list of kids.values()) list.sort(byOrder);
-  const board = people.filter((p) => p.on_board).sort(byOrder);
-  const roots = kids.get(null) ?? [];
-
-  const node = (p: DirectoryEntry, depth: number): React.ReactNode => {
-    const children = kids.get(p.id) ?? [];
-    const hit = highlight?.has(p.id);
-    return (
-      <li key={p.id}>
-        <div className={`${styles.node}${hit ? ` ${styles.nodeHit}` : ""}${highlight && !hit ? ` ${styles.nodeDim}` : ""}`}>
-          <span className={styles.nodeTitle}>{p.title ?? "—"}</span>
-          <span className={styles.nodeName}>{p.display_name}</span>
-        </div>
-        {children.length && depth < 8 ? <ul>{children.map((c) => node(c, depth + 1))}</ul> : null}
-      </li>
-    );
-  };
-
-  return (
-    <div className={styles.chartWrap}>
-      <div className={styles.chart}>
-        <div className={`${styles.node} ${styles.nodeBoard}`}>
-          <span className={styles.nodeTitle}>{t("board")}</span>
-          <span className={styles.nodeName}>{board.map((b) => b.display_name).join(" · ")}</span>
-        </div>
-        <ul className={styles.tree}>{roots.map((r) => node(r, 0))}</ul>
-      </div>
-    </div>
   );
 }
 

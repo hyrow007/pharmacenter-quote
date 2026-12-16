@@ -27,13 +27,42 @@ const BASE = LIVE ? "https://apis.fedex.com" : "https://apis-sandbox.fedex.com";
 
 export type FedexError = { ok: false; error: string; detail?: string };
 
-function creds() {
+/** Where calls go and with which keys. Normally the app's own (live or test, per SHIPPING_LIVE). */
+export type Conn = { base: string; id: string; secret: string; account: string };
+
+function creds(): Conn | null {
   const id = process.env.FEDEX_CLIENT_ID;
   const secret = process.env.FEDEX_CLIENT_SECRET;
   const account = process.env.FEDEX_ACCOUNT_NUMBER;
   if (!id || !secret || !account) return null;
-  return { id, secret, account };
+  return { base: BASE, id, secret, account };
 }
+
+/**
+ * FedEx's test environment, for making label-validation samples while the app
+ * itself runs live (FedEx certifies each label format from test labels).
+ * Set FEDEX_SANDBOX_CLIENT_ID / _SECRET / _ACCOUNT in Vercel to use it.
+ */
+export function sandboxConn(): Conn | null {
+  const id = process.env.FEDEX_SANDBOX_CLIENT_ID;
+  const secret = process.env.FEDEX_SANDBOX_CLIENT_SECRET;
+  const account = process.env.FEDEX_SANDBOX_ACCOUNT;
+  if (!id || !secret || !account) return null;
+  return { base: "https://apis-sandbox.fedex.com", id, secret, account };
+}
+
+// ---------------------------------------------------------------- label stock
+//
+// LETTER: PAPER_85X11_TOP_HALF_LABEL, laser printer (certified 2026-11-13).
+// 4X6: STOCK_4X6, the Zebra ZP 505 thermal printer, via the print queue.
+// Domestic labels switch to 4X6 when SHIPPING_LABEL_STOCK=4X6 -- set it only
+// after FedEx approves the thermal samples. International stays LETTER: its
+// four pouch copies and the commercial invoice are letter pages.
+export type LabelStock = "LETTER" | "4X6";
+export function labelStockFor(international: boolean): LabelStock {
+  return !international && process.env.SHIPPING_LABEL_STOCK === "4X6" ? "4X6" : "LETTER";
+}
+const STOCK_TYPE: Record<LabelStock, string> = { LETTER: "PAPER_85X11_TOP_HALF_LABEL", "4X6": "STOCK_4X6" };
 
 export function fedexConfigured(): { ok: boolean; missing: string[] } {
   const missing = ["FEDEX_CLIENT_ID", "FEDEX_CLIENT_SECRET", "FEDEX_ACCOUNT_NUMBER"].filter(
@@ -43,14 +72,16 @@ export function fedexConfigured(): { ok: boolean; missing: string[] } {
   return { ok: missing.length === 0, missing };
 }
 
-// One token per warm function instance, refreshed a minute early.
-let token: { value: string; until: number; base: string } | null = null;
+// One token per warm function instance and key, refreshed a minute early.
+const tokens = new Map<string, { value: string; until: number }>();
 
-async function getToken(): Promise<string | FedexError> {
-  if (token && token.base === BASE && token.until > Date.now()) return token.value;
-  const c = creds();
+async function getToken(conn?: Conn): Promise<string | FedexError> {
+  const c = conn ?? creds();
   if (!c) return { ok: false, error: "fedex_not_configured" };
-  const res = await fetch(`${BASE}/oauth/token`, {
+  const key = `${c.base}|${c.id}`;
+  const hit = tokens.get(key);
+  if (hit && hit.until > Date.now()) return hit.value;
+  const res = await fetch(`${c.base}/oauth/token`, {
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({ grant_type: "client_credentials", client_id: c.id, client_secret: c.secret }),
@@ -59,14 +90,14 @@ async function getToken(): Promise<string | FedexError> {
   if (!res) return { ok: false, error: "fedex_unreachable" };
   const j = (await res.json().catch(() => ({}))) as { access_token?: string; expires_in?: number };
   if (!res.ok || !j.access_token) return { ok: false, error: `fedex_auth_${res.status}` };
-  token = { value: j.access_token, until: Date.now() + ((j.expires_in ?? 3600) - 60) * 1000, base: BASE };
-  return token.value;
+  tokens.set(key, { value: j.access_token, until: Date.now() + ((j.expires_in ?? 3600) - 60) * 1000 });
+  return j.access_token;
 }
 
-async function call(method: "POST" | "PUT", path: string, body: unknown): Promise<{ ok: true; json: any } | FedexError> {
-  const t = await getToken();
+async function call(method: "POST" | "PUT", path: string, body: unknown, conn?: Conn): Promise<{ ok: true; json: any } | FedexError> {
+  const t = await getToken(conn);
   if (typeof t !== "string") return t;
-  const res = await fetch(`${BASE}${path}`, {
+  const res = await fetch(`${(conn ?? creds())?.base ?? BASE}${path}`, {
     method,
     headers: { "content-type": "application/json", authorization: `Bearer ${t}`, "x-locale": "en_US" },
     body: JSON.stringify(body),
@@ -341,8 +372,12 @@ export type Created = {
   raw: unknown;
 };
 
-export async function createShipment(d: Draft): Promise<Created | FedexError> {
-  const c = creds();
+export async function createShipment(
+  d: Draft,
+  opts: { stock?: LabelStock; conn?: Conn } = {},
+): Promise<Created | FedexError> {
+  const c = opts.conn ?? creds();
+  const stock = opts.stock ?? "LETTER";
   if (!c) return { ok: false, error: "fedex_not_configured" };
   const r = d.recipient;
   const specials: string[] = [];
@@ -380,7 +415,7 @@ export async function createShipment(d: Draft): Promise<Created | FedexError> {
       ...(specials.length ? { shipmentSpecialServices: { specialServiceTypes: specials } } : {}),
       labelSpecification: {
         imageType: "PDF",
-        labelStockType: "PAPER_85X11_TOP_HALF_LABEL",
+        labelStockType: STOCK_TYPE[stock],
       },
       ...(d.customs
         ? {
@@ -399,7 +434,7 @@ export async function createShipment(d: Draft): Promise<Created | FedexError> {
         customerReferences: [{ customerReferenceType: "CUSTOMER_REFERENCE", value: ascii(d.soNumber ? `SO ${d.soNumber}` : d.purpose).slice(0, 30) }],
       })),
     },
-  });
+  }, opts.conn);
   if (!out.ok) return out;
   // Read defensively: confirm these paths on the first sandbox run.
   const ts = out.json?.output?.transactionShipments?.[0];

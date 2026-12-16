@@ -4,7 +4,8 @@ import AppHeader from "../_components/AppHeader";
 import { getLangFromCookie } from "@/lib/i18n/server";
 import { shipGate } from "./_lib/gate";
 import { makeST } from "./_lib/i18n";
-import { fedexConfigured, LIVE, ENVIRONMENT } from "./_lib/fedex";
+import { fedexConfigured, LIVE, ENVIRONMENT, labelStockFor } from "./_lib/fedex";
+import { PRINTER_COLS, JOB_COLS, DEFAULT_PRINTER, online, type PrinterInfo, type PrintJobInfo } from "./_lib/printQueue";
 import ShipDesk from "./_components/ShipDesk";
 import LabelTables, { type LabelListRow, type ExternalListRow } from "./_components/LabelTables";
 import s from "./shipping.module.css";
@@ -20,7 +21,7 @@ const EXT_COLS =
   "id, master_tracking_number, piece_tracking_numbers, ship_date, service_type, reference, po_number, payment_type, recipient_contact, recipient_company, recipient_city, recipient_state, recipient_country, packages, estimated_cost";
 
 const LIST_COLS =
-  "id, environment, status, purpose, so_number, recipient_snapshot, contents, service_type, rated_cost, rated_currency, requested_by, requested_at, approval_required, approved_by, decision_note, tracking_number, label_path, invoice_path, international, signature_required, payer, created_label_at, voided_at, fedex_error, pickup, inbound";
+  "id, environment, status, purpose, so_number, recipient_snapshot, contents, service_type, rated_cost, rated_currency, requested_by, requested_at, approval_required, approved_by, decision_note, tracking_number, label_path, invoice_path, international, signature_required, payer, created_label_at, voided_at, fedex_error, pickup, inbound, label_stock";
 
 export default async function ShippingPage() {
   const g = await shipGate();
@@ -43,6 +44,18 @@ export default async function ShippingPage() {
       ? g.supabase.from("shipping_external_shipments").select(EXT_COLS).order("ship_date", { ascending: false }).limit(40)
       : Promise.resolve({ data: [] as unknown[], error: null }),
   ]);
+
+  // The Zebra: its status line, and each label's latest print job.
+  const recentIds = ((recent.data ?? []) as { id: string }[]).map((r) => r.id);
+  const [printerQ, jobsQ] = await Promise.all([
+    g.supabase.from("shipping_printers").select(PRINTER_COLS).eq("id", DEFAULT_PRINTER).maybeSingle(),
+    recentIds.length
+      ? g.supabase.from("shipping_print_jobs").select(JOB_COLS).in("label_id", recentIds).order("requested_at", { ascending: false }).limit(200)
+      : Promise.resolve({ data: [] as unknown[], error: null }),
+  ]);
+  const printer = printerQ.data as PrinterInfo | null;
+  const jobs: Record<string, PrintJobInfo> = {};
+  for (const j of (jobsQ.data ?? []) as PrintJobInfo[]) if (j.label_id && !jobs[j.label_id]) jobs[j.label_id] = j;
 
   return (
     <div className="app-shell">
@@ -78,6 +91,9 @@ export default async function ShippingPage() {
             pending={(pending.data ?? []) as unknown as LabelListRow[]}
             recent={(recent.data ?? []) as unknown as LabelListRow[]}
             external={(external.data ?? []) as unknown as ExternalListRow[]}
+            printer={printer ? { name: printer.name, auto_print: printer.auto_print, last_seen_at: printer.last_seen_at, last_status: printer.last_status, online: online(printer) } : null}
+            jobs={jobs}
+            thermal={labelStockFor(false) === "4X6"}
           />
           <p className={s.foot}>{t("foot")}</p>
         </div>

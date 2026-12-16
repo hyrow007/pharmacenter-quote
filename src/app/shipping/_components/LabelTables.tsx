@@ -8,6 +8,9 @@ import s from "../shipping.module.css";
 import SendSteps from "./SendSteps";
 import TrackingCell from "./TrackingCell";
 import PickupPanel from "./PickupPanel";
+import ZebraButton from "./ZebraButton";
+import ZebraPanel, { type PanelPrinter } from "./ZebraPanel";
+import type { PrintJobInfo } from "../_lib/printQueue";
 import type { PickupInfo } from "../pickupActions";
 
 // Waiting for approval (admins act; everyone sees) and the recent label log,
@@ -39,6 +42,7 @@ export type LabelListRow = {
   fedex_error: { error?: string; detail?: string | null; invoice?: string } | null;
   pickup?: PickupInfo | null;
   inbound?: boolean | null;
+  label_stock?: string | null;
 };
 
 // A shipment made on fedex.com and imported from Ship Manager's report:
@@ -90,6 +94,9 @@ export default function LabelTables({
   pending,
   recent,
   external = [],
+  printer = null,
+  jobs = {},
+  thermal = false,
 }: {
   lang: Lang;
   me: string;
@@ -97,6 +104,9 @@ export default function LabelTables({
   pending: LabelListRow[];
   recent: LabelListRow[];
   external?: ExternalListRow[];
+  printer?: PanelPrinter | null;
+  jobs?: Record<string, PrintJobInfo>;
+  thermal?: boolean;
 }) {
   const t = makeST(lang);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -286,6 +296,7 @@ export default function LabelTables({
 
       <section className={`${s.panel} ${s.block}`}>
         <h2 className={s.h2}>{t("recentShipTitle")}</h2>
+        <ZebraPanel lang={lang} admin={admin} printer={printer} thermal={thermal} />
         {log.length === 0 ? (
           <p className={s.muted}>{t("recentShipNone")}</p>
         ) : (
@@ -349,6 +360,15 @@ export default function LabelTables({
                       )}
                     </td>
                     <td className={s.actions}>
+                      {r.label_path && r.status === "created" && r.label_stock === "4X6" && r.environment === "live" ? (
+                        <ZebraButton
+                          lang={lang}
+                          labelId={r.id}
+                          state={jobs[r.id]?.status ?? null}
+                          error={jobs[r.id]?.error}
+                          printerOnline={!!printer?.online}
+                        />
+                      ) : null}
                       {r.label_path && r.status === "created" ? (
                         <a className={s.ghostSm} href={`/api/shipping/labels/${r.id}/pdf`} target="_blank" rel="noreferrer">
                           {t("reprint")}

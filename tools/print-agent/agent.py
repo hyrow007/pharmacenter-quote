@@ -1,0 +1,132 @@
+#!/usr/bin/env python3
+"""PharmaCenter print agent -- runs on the Raspberry Pi wired to the Zebra.
+
+Every few seconds it asks ship.pharmacenter.app for the next label in the
+print queue (sending its key and what CUPS says about the printer), prints
+the PDF on the Zebra through CUPS, waits for CUPS to finish, and reports
+printed / failed back. It only ever connects OUT to the app.
+
+Config comes from /etc/pharmacenter-print-agent.env (see install.sh).
+Python 3 standard library only.
+"""
+import base64
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.error
+import urllib.request
+
+VERSION = "1.0"
+APP = os.environ.get("APP_URL", "https://ship.pharmacenter.app").rstrip("/")
+KEY = os.environ.get("AGENT_KEY", "")
+PRINTER_ID = os.environ.get("PRINTER_ID", "zebra-1")
+CUPS = os.environ.get("CUPS_PRINTER", "zebra")
+POLL = float(os.environ.get("POLL_SECONDS", "3"))
+PRINT_TIMEOUT = 120
+
+
+def log(*a):
+    print(time.strftime("%Y-%m-%d %H:%M:%S"), *a, flush=True)
+
+
+def post(path, body):
+    req = urllib.request.Request(
+        APP + path,
+        data=json.dumps(body).encode(),
+        method="POST",
+        headers={
+            "Authorization": "Bearer " + KEY,
+            "X-Printer-Id": PRINTER_ID,
+            "Content-Type": "application/json",
+            "User-Agent": "pharmacenter-print-agent/" + VERSION,
+        },
+    )
+    with urllib.request.urlopen(req, timeout=60) as r:
+        raw = r.read()
+        return json.loads(raw) if raw else {}
+
+
+def run(cmd, timeout=15):
+    return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+
+
+def printer_status():
+    try:
+        out = run(["lpstat", "-p", CUPS]).stdout.strip()
+        return out.splitlines()[0][:200] if out else "printer '%s' not found in CUPS" % CUPS
+    except Exception as e:  # noqa: BLE001
+        return "lpstat failed: %s" % e
+
+
+def printer_disabled():
+    return "disabled" in printer_status()
+
+
+def print_pdf(pdf, title):
+    with tempfile.NamedTemporaryFile(suffix=".pdf", delete=False) as f:
+        f.write(pdf)
+        path = f.name
+    try:
+        if printer_disabled():
+            # A stopped queue (paper out, lid open) is re-enabled once; if the
+            # printer still refuses, the job fails with CUPS's own words.
+            run(["cupsenable", CUPS])
+        r = run(["lp", "-d", CUPS, "-t", (title or "label")[:60], "-o", "fit-to-page", path], timeout=30)
+        if r.returncode != 0:
+            return False, (r.stderr or r.stdout).strip()[:300] or "lp failed"
+        m = re.search(r"request id is (\S+)", r.stdout)
+        job = m.group(1) if m else None
+        deadline = time.time() + PRINT_TIMEOUT
+        while time.time() < deadline:
+            pending = run(["lpstat", "-o", CUPS]).stdout
+            if not job or job not in pending:
+                return True, None
+            if printer_disabled():
+                return False, printer_status()
+            time.sleep(1)
+        return False, "still in the CUPS queue after %ds: %s" % (PRINT_TIMEOUT, printer_status())
+    finally:
+        try:
+            os.unlink(path)
+        except OSError:
+            pass
+
+
+def main():
+    if not KEY:
+        log("AGENT_KEY is not set (see /etc/pharmacenter-print-agent.env)")
+        sys.exit(2)
+    log("print agent %s for %s -> CUPS '%s', polling %s every %ss" % (VERSION, PRINTER_ID, CUPS, APP, POLL))
+    backoff = POLL
+    while True:
+        try:
+            r = post("/api/shipping/print-agent/next", {"status": printer_status(), "version": VERSION})
+            backoff = POLL
+            job = r.get("job")
+            if not job:
+                time.sleep(POLL)
+                continue
+            log("job %s: %s" % (job["id"], job.get("title")))
+            ok, err = print_pdf(base64.b64decode(r["pdf"]), job.get("title") or "")
+            post("/api/shipping/print-agent/done", {"id": job["id"], "ok": ok, "error": err})
+            log("job %s: %s" % (job["id"], "printed" if ok else "FAILED " + str(err)))
+        except urllib.error.HTTPError as e:
+            log("app said %s %s" % (e.code, e.reason))
+            if e.code == 401:
+                log("the agent key was refused -- make a new one on the shipping page (admins) and re-run install.sh")
+                backoff = 60
+            else:
+                backoff = min(backoff * 2, 60)
+            time.sleep(backoff)
+        except Exception as e:  # noqa: BLE001  network down, app redeploying...
+            log("error:", e)
+            backoff = min(backoff * 2, 60)
+            time.sleep(backoff)
+
+
+if __name__ == "__main__":
+    main()

@@ -8,6 +8,7 @@ import { CUSTOMS_ITEMS } from "../_lib/customs";
 import { submitShipment, type ActionResult } from "../actions";
 import SendSteps from "./SendSteps";
 import PickupPanel from "./PickupPanel";
+import ZebraButton from "./ZebraButton";
 import s from "../shipping.module.css";
 
 // The assistant and the label it fills in. The conversation lives in this tab
@@ -317,6 +318,11 @@ export default function ShipDesk({ lang }: { lang: Lang }) {
                       {t("openInvoice")}
                     </a>
                   </>
+                ) : null}
+                {result.labelStock === "4X6" ? (
+                  <div style={{ marginTop: 8 }}>
+                    <ZebraButton lang={lang} labelId={result.id} state={result.autoPrinted ? "queued" : null} printerOnline />
+                  </div>
                 ) : null}
                 <SendSteps
                   lang={lang}

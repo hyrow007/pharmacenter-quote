@@ -1,0 +1,272 @@
+/* Org chart -- PharmaCenter brand.
+   Teal #0f4a56 / #1d6c7b carries the top of the chart; sage #7fb04f marks the
+   department heads; paper and cream for the cards and field. Fonts only via
+   var(--serif) and the inherited sans -- never a literal family name. */
+
+/* Break out of the page's 1080px column: the chart gets the whole window. */
+.bleed {
+  width: 100vw;
+  margin-left: calc(50% - 50vw);
+  padding: 8px 28px 40px;
+  box-sizing: border-box;
+}
+.wrap { width: 100%; display: flex; justify-content: center; overflow: hidden; }
+.chart {
+  --col: 178px;
+  --gap: 16px;
+  --line: #9db5ba;
+  transform-origin: top center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: max-content;
+}
+
+/* ---- Board ------------------------------------------------------------- */
+.board {
+  position: relative;
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+  background: var(--teal-900);
+  color: #fff;
+  border-radius: 999px;
+  padding: 10px 26px;
+  box-shadow: 0 1px 0 rgba(15, 74, 86, 0.08), 0 6px 18px rgba(15, 74, 86, 0.12);
+}
+.boardLabel {
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--sage-300);
+  font-weight: 700;
+}
+.boardNames { font-family: var(--serif); font-size: 19px; font-weight: 600; }
+.dot { color: var(--sage-500); margin: 0 8px; }
+
+/* ---- President + CTO ---------------------------------------------------- */
+.execRow { position: relative; margin-top: 28px; display: flex; justify-content: center; }
+/* stem from the Board down to each exec */
+.exec::before, .execSmall::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: -26px;
+  height: 26px;
+  border-left: 1.5px solid var(--line);
+}
+/* stem from the President down to the row of heads */
+.exec::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: -26px;
+  height: 26px;
+  border-left: 1.5px solid var(--line);
+}
+.beside { position: absolute; left: calc(100% + 28px); top: 10px; }
+
+.exec, .execSmall {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  background: linear-gradient(160deg, var(--teal-900), var(--teal-700));
+  color: #fff;
+  border-radius: 14px;
+  box-shadow: 0 8px 22px rgba(15, 74, 86, 0.18);
+}
+.exec { width: 300px; height: 92px; padding: 0 20px; box-sizing: border-box; }
+.execSmall { width: 290px; height: 72px; padding: 0 16px; box-sizing: border-box; opacity: 0.96; }
+.avatarExec {
+  flex: none;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: var(--sage-500);
+  color: var(--teal-900);
+  display: grid;
+  place-items: center;
+  font-weight: 800;
+  font-size: 16px;
+  letter-spacing: 0.04em;
+}
+.execSmall .avatarExec { width: 38px; height: 38px; font-size: 13px; }
+.execText { display: flex; flex-direction: column; min-width: 0; }
+.execName { font-family: var(--serif); font-size: 24px; font-weight: 600; line-height: 1.05; }
+.execSmall .execName { font-size: 19px; }
+.execTitle { font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--sage-300); margin-top: 4px; font-weight: 700; }
+.execExt { font-family: var(--mono, "IBM Plex Mono", ui-monospace, monospace); font-variant-numeric: tabular-nums; font-size: 11px; color: rgba(255, 255, 255, 0.75); margin-top: 3px; }
+
+/* ---- Department heads row ---------------------------------------------- */
+.heads {
+  position: relative;
+  margin-top: 26px;
+  display: grid;
+  grid-template-columns: repeat(var(--cols), var(--col));
+  gap: var(--gap);
+  align-items: start;
+  padding-top: 22px;
+}
+/* the bus: centre of the first column to centre of the last. Works because
+   every column is exactly --col wide. */
+.heads::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: calc(var(--col) / 2);
+  right: calc(var(--col) / 2);
+  border-top: 1.5px solid var(--line);
+}
+.col { position: relative; }
+.col::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: -22px;
+  height: 22px;
+  border-left: 1.5px solid var(--line);
+}
+
+.head {
+  position: relative;
+  box-sizing: border-box;
+  height: 156px;
+  padding: 12px 12px 10px;
+  background: var(--paper);
+  border: 1px solid var(--stone);
+  border-top: 4px solid var(--sage-500);
+  border-radius: 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  box-shadow: 0 4px 14px rgba(15, 74, 86, 0.07);
+}
+.dept {
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--sage-700);
+  font-weight: 800;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+.avatarHead {
+  margin-top: 8px;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: var(--teal-900);
+  color: #fff;
+  display: grid;
+  place-items: center;
+  font-weight: 800;
+  font-size: 12px;
+  letter-spacing: 0.04em;
+}
+.headName { margin-top: 6px; font-weight: 800; font-size: 14px; color: var(--teal-900); line-height: 1.15; }
+.headTitle {
+  margin-top: 2px;
+  font-size: 11.5px;
+  line-height: 1.25;
+  /* two lines reserved on every card, so names and extensions line up */
+  min-height: calc(2 * 1.25 * 11.5px);
+  color: var(--ink-2);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.ext {
+  margin-top: auto;
+  padding-top: 6px;
+  font-family: var(--mono, "IBM Plex Mono", ui-monospace, monospace);
+  font-variant-numeric: tabular-nums;
+  font-size: 10.5px;
+  color: var(--ink-3);
+}
+
+/* ---- Teams, stacked under each head ------------------------------------ */
+.team { list-style: none; margin: 10px 0 0; padding: 0 0 0 18px; display: grid; gap: 8px; }
+.member {
+  position: relative;
+  box-sizing: border-box;
+  height: 58px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 0 10px;
+  background: #fff;
+  border: 1px solid var(--stone);
+  border-radius: 10px;
+}
+/* the stem down the left of the column, and a tick into each card */
+.member::before {
+  content: "";
+  position: absolute;
+  left: -11px;
+  top: -18px;
+  bottom: -8px;
+  border-left: 1.5px solid var(--line);
+}
+.member:last-child::before { bottom: 50%; }
+.member::after {
+  content: "";
+  position: absolute;
+  left: -11px;
+  top: 50%;
+  width: 11px;
+  border-top: 1.5px solid var(--line);
+}
+.avatar {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: #e6efe0;
+  color: var(--sage-700);
+  display: grid;
+  place-items: center;
+  font-weight: 800;
+  font-size: 10.5px;
+  letter-spacing: 0.03em;
+}
+.memberText { display: flex; flex-direction: column; min-width: 0; }
+.memberName { font-weight: 700; font-size: 12.5px; color: var(--teal-900); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.memberTitle {
+  font-size: 11px;
+  line-height: 1.2;
+  color: var(--ink-2);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* ---- Search ------------------------------------------------------------ */
+.hit { outline: 2.5px solid #c9a227; outline-offset: 2px; }
+.dim { opacity: 0.35; }
+
+/* ---- Narrow screens: stacked sections, no connectors -------------------- */
+@media (max-width: 999px) {
+  .bleed { width: auto; margin-left: 0; padding: 0 0 24px; }
+  .chart { width: 100%; align-items: stretch; }
+  .board { border-radius: 14px; flex-wrap: wrap; justify-content: center; }
+  .execRow { flex-direction: column; align-items: stretch; gap: 10px; margin-top: 14px; }
+  .beside { position: static; }
+  .exec, .execSmall { width: 100%; }
+  .exec::before, .exec::after, .execSmall::before { display: none; }
+  .heads { grid-template-columns: 1fr; padding-top: 0; margin-top: 18px; gap: 18px; }
+  .heads::before, .col::before { display: none; }
+  .head { height: auto; flex-direction: column; padding-bottom: 12px; }
+  .headTitle { min-height: 0; }
+  .ext { margin-top: 6px; padding-top: 0; }
+  .team { padding-left: 14px; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
+  .member::before, .member::after { display: none; }
+}
+
+/* the CTO card sits 10px lower than the President, so its stem is longer */
+.beside .execSmall::before { top: -36px; height: 36px; }

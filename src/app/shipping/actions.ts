@@ -12,14 +12,15 @@ import { revalidatePath } from "next/cache";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { shipGate } from "./_lib/gate";
 import { checkDraft, APPROVAL_THRESHOLD_USD, isInternational, type Draft, type DraftRecipient } from "./_lib/draft";
-import { validateAddress, getRates, createShipment, cancelShipment, cancelPickup, fedexConfigured, ENVIRONMENT, LIVE } from "./_lib/fedex";
+import { validateAddress, getRates, createShipment, cancelShipment, cancelPickup, fedexConfigured, labelStockFor, ENVIRONMENT, LIVE } from "./_lib/fedex";
+import { DEFAULT_PRINTER, enqueue } from "./_lib/printQueue";
 import type { PickupInfo } from "./pickupActions";
 import type { Customs } from "./_lib/customs";
 
 const BUCKET = "shipping-labels";
 
 export type ActionResult =
-  | { ok: true; status: "created"; id: string; trackingNumber: string }
+  | { ok: true; status: "created"; id: string; trackingNumber: string; labelStock?: "LETTER" | "4X6"; autoPrinted?: boolean }
   | { ok: true; status: "pending_approval"; id: string; cost: number }
   | { ok: true; status: "rejected" | "voided"; id: string }
   | { ok: false; error: string; detail?: string; problems?: string[]; earlier?: EarlierLabel };
@@ -123,7 +124,8 @@ function rowToDraft(r: LabelRow): Draft {
 
 /** Create the FedEx label for a row already marked approved, store the PDF, record the outcome. */
 async function createAndStore(service: SupabaseClient, row: LabelRow): Promise<ActionResult> {
-  const made = await createShipment(rowToDraft(row));
+  const stock = labelStockFor(!!row.international);
+  const made = await createShipment(rowToDraft(row), { stock });
   if (!made.ok) {
     await service
       .from("shipping_labels")
@@ -144,6 +146,7 @@ async function createAndStore(service: SupabaseClient, row: LabelRow): Promise<A
       status: "created",
       tracking_number: made.trackingNumber,
       label_path: up.error ? null : path,
+      label_stock: stock,
       invoice_path: invUp && !invUp.error ? invPath : null,
       created_label_at: new Date().toISOString(),
       fedex_error: up.error
@@ -156,7 +159,22 @@ async function createAndStore(service: SupabaseClient, row: LabelRow): Promise<A
     })
     .eq("id", row.id);
   if (error) return { ok: false, error: "recorded_label_but_db_failed", detail: `${made.trackingNumber}: ${error.message}` };
-  return { ok: true, status: "created", id: row.id, trackingNumber: made.trackingNumber };
+  // Auto-print: a 4x6 label goes straight to the Zebra when an admin turned it on.
+  let autoPrinted = false;
+  if (stock === "4X6" && !up.error && row.environment === "live") {
+    const { data: pr } = await service.from("shipping_printers").select("auto_print").eq("id", DEFAULT_PRINTER).maybeSingle();
+    if ((pr as { auto_print?: boolean } | null)?.auto_print) {
+      const r = row.recipient_snapshot;
+      const q = await enqueue(service, {
+        labelId: row.id,
+        filePath: path,
+        title: `${made.trackingNumber} ${r.company ?? r.contactName ?? ""}`.trim(),
+        by: row.requested_by,
+      });
+      autoPrinted = q.ok;
+    }
+  }
+  return { ok: true, status: "created", id: row.id, trackingNumber: made.trackingNumber, labelStock: stock, autoPrinted };
 }
 
 export async function submitShipment(raw: unknown, confirmSecond = false): Promise<ActionResult> {
