@@ -74,19 +74,47 @@ export async function issueAgentKey(): Promise<PrintResult> {
 export async function printTestPage(): Promise<PrintResult> {
   const g = await shipGate();
   if (!g.ok) return { ok: false, error: g.error };
-  // A label already on file is the best test: the same PDF path a real print takes.
-  const { data } = await g.service
-    .from("shipping_labels")
-    .select("label_path")
-    .eq("label_stock", "4X6")
-    .not("label_path", "is", null)
-    .order("created_label_at", { ascending: false })
-    .limit(1);
-  const path = (data as { label_path: string }[] | null)?.[0]?.label_path ?? "sandbox/validation-4x6/FEDEX_GROUND.pdf";
+  // A one-page 4x6 test label made here, so the test works before any real
+  // 4x6 label exists. Same path as a real print: storage -> queue -> Pi -> CUPS.
+  const when = new Date().toLocaleString("en-US", { timeZone: "America/New_York" });
+  const path = "test/zebra-test-4x6.pdf";
+  const up = await g.service.storage
+    .from("shipping-labels")
+    .upload(path, testLabelPdf(["PharmaCenter", "Zebra test print", when, `by ${g.email.split("@")[0]}`]), {
+      contentType: "application/pdf",
+      upsert: true,
+    });
+  if (up.error) return { ok: false, error: "storage_failed", detail: up.error.message };
   const q = await enqueue(g.service, { labelId: null, filePath: path, title: "Test print", by: g.email });
   if (!q.ok) return { ok: false, error: "queue_failed", detail: q.error };
   revalidatePath("/shipping");
   return { ok: true, jobId: q.id };
+}
+
+/** A minimal 4x6 in (288x432 pt) PDF: a border, a few lines of text, and a 1-in square to check scale. */
+function testLabelPdf(lines: string[]): Buffer {
+  const esc = (t: string) => t.replace(/[^\x20-\x7E]/g, "").replace(/([\\()])/g, "\\$1");
+  const text = lines
+    .map((l, i) => `BT /F1 ${i === 0 ? 28 : 16} Tf 24 ${380 - i * 34} Td (${esc(l)}) Tj ET`)
+    .join("\n");
+  const content = `4 w 8 8 272 416 re S\n2 w 24 40 72 72 re S\nBT /F1 10 Tf 104 70 Td (this square = 1 inch) Tj ET\n${text}`;
+  const objs = [
+    "<< /Type /Catalog /Pages 2 0 R >>",
+    "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 288 432] /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>",
+    `<< /Length ${Buffer.byteLength(content)} >>\nstream\n${content}\nendstream`,
+    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>",
+  ];
+  let out = "%PDF-1.4\n";
+  const offs: number[] = [];
+  objs.forEach((o, i) => {
+    offs.push(Buffer.byteLength(out));
+    out += `${i + 1} 0 obj\n${o}\nendobj\n`;
+  });
+  const xref = Buffer.byteLength(out);
+  out += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n${offs.map((n) => `${String(n).padStart(10, "0")} 00000 n \n`).join("")}`;
+  out += `trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+  return Buffer.from(out, "latin1");
 }
 
 // FedEx certifies each label format from TEST labels: these are made in
