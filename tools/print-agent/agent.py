@@ -20,12 +20,19 @@ import time
 import urllib.error
 import urllib.request
 
-VERSION = "1.0"
+VERSION = "1.1"
 APP = os.environ.get("APP_URL", "https://ship.pharmacenter.app").rstrip("/")
 KEY = os.environ.get("AGENT_KEY", "")
 PRINTER_ID = os.environ.get("PRINTER_ID", "zebra-1")
 CUPS = os.environ.get("CUPS_PRINTER", "zebra")
 POLL = float(os.environ.get("POLL_SECONDS", "3"))
+# ZPL ^MD darkness adjustment (-30..30). The CUPS raster path printed blank on
+# PharmaCenter's FedEx fanfold stock (2026-12-17); a direct ZPL job with ^MD15
+# printed dark, so labels are rendered here and sent as a ZPL graphic.
+DARKNESS = int(os.environ.get("DARKNESS", "15"))
+DPI = 203
+WIDTH_DOTS = 812   # 4 in
+HEIGHT_DOTS = 1218  # 6 in
 PRINT_TIMEOUT = 120
 
 
@@ -66,6 +73,43 @@ def printer_disabled():
     return "disabled" in printer_status()
 
 
+def pdf_to_zpl(pdf_path):
+    """Render page 1 at 203 dpi, 1-bit (pdftoppm -mono -> PBM P4), as a ZPL ^GFA graphic."""
+    out = pdf_path + "-r"
+    r = run(["pdftoppm", "-mono", "-r", str(DPI), "-singlefile", "-f", "1", "-l", "1", pdf_path, out], timeout=60)
+    if r.returncode != 0:
+        raise RuntimeError("pdftoppm failed: " + (r.stderr or r.stdout).strip()[:200])
+    with open(out + ".pbm", "rb") as f:
+        data = f.read()
+    os.unlink(out + ".pbm")
+    # P4 header: "P4", optional comments, width, height, then packed rows (1 = black).
+    tokens, pos = [], 0
+    while len(tokens) < 3:
+        while data[pos:pos + 1].isspace():
+            pos += 1
+        if data[pos:pos + 1] == b"#":
+            pos = data.index(b"\n", pos) + 1
+            continue
+        end = pos
+        while not data[end:end + 1].isspace():
+            end += 1
+        tokens.append(data[pos:end])
+        pos = end
+    pos += 1
+    if tokens[0] != b"P4":
+        raise RuntimeError("unexpected image format")
+    w, h = int(tokens[1]), int(tokens[2])
+    src_row = (w + 7) // 8
+    rows = [data[pos + i * src_row: pos + (i + 1) * src_row] for i in range(h)]
+    # Fit to 4x6: crop anything wider/taller, pad narrower/shorter with white.
+    dst_row = (WIDTH_DOTS + 7) // 8
+    rows = [(row[:dst_row]).ljust(dst_row, b"\x00") for row in rows[:HEIGHT_DOTS]]
+    body = b"".join(rows)
+    total = len(body)
+    return ("^XA^MD%d^PW%d^LL%d^LH0,0^FO0,0^GFA,%d,%d,%d,%s^FS^XZ" % (
+        DARKNESS, WIDTH_DOTS, HEIGHT_DOTS, total, total, dst_row, body.hex().upper())).encode()
+
+
 def print_pdf(pdf, title):
     with tempfile.NamedTemporaryFile(suffix=".pdf", delete=False) as f:
         f.write(pdf)
@@ -75,7 +119,18 @@ def print_pdf(pdf, title):
             # A stopped queue (paper out, lid open) is re-enabled once; if the
             # printer still refuses, the job fails with CUPS's own words.
             run(["cupsenable", CUPS])
-        r = run(["lp", "-d", CUPS, "-t", (title or "label")[:60], "-o", "fit-to-page", path], timeout=30)
+        try:
+            zpl = pdf_to_zpl(path)
+        except Exception as e:  # noqa: BLE001
+            return False, "could not render the label: %s" % e
+        zpl_path = path + ".zpl"
+        with open(zpl_path, "wb") as f:
+            f.write(zpl)
+        r = run(["lp", "-d", CUPS, "-t", (title or "label")[:60], "-o", "raw", zpl_path], timeout=30)
+        try:
+            os.unlink(zpl_path)
+        except OSError:
+            pass
         if r.returncode != 0:
             return False, (r.stderr or r.stdout).strip()[:300] or "lp failed"
         m = re.search(r"request id is (\S+)", r.stdout)

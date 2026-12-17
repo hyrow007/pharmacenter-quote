@@ -9,13 +9,17 @@ set -euo pipefail
 
 APP_URL="${APP_URL:-https://ship.pharmacenter.app}"
 KEY="${1:-}"
+# Re-running to update: keep the key already on this Pi.
+if [ -z "$KEY" ] && [ -f /etc/pharmacenter-print-agent.env ]; then
+  KEY="$(sed -n 's/^AGENT_KEY=//p' /etc/pharmacenter-print-agent.env)"
+fi
 if [ -z "$KEY" ]; then read -rp "Agent key: " KEY < /dev/tty; fi
 case "$KEY" in pca_*) ;; *) echo "That doesn't look like an agent key (it starts with pca_)."; exit 1;; esac
 if [ "$(id -u)" -ne 0 ]; then echo "Run it with sudo."; exit 1; fi
 
 echo "== Installing CUPS and Python"
 apt-get update -qq
-apt-get install -y -qq cups python3 curl >/dev/null
+apt-get install -y -qq cups python3 curl poppler-utils >/dev/null
 
 echo "== Finding the Zebra on USB"
 systemctl enable --now cups >/dev/null 2>&1 || true
@@ -50,6 +54,7 @@ AGENT_KEY=$KEY
 PRINTER_ID=zebra-1
 CUPS_PRINTER=zebra
 POLL_SECONDS=3
+DARKNESS=15
 CONF
 chmod 600 /etc/pharmacenter-print-agent.env
 
