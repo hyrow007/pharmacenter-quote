@@ -20,7 +20,7 @@ import time
 import urllib.error
 import urllib.request
 
-VERSION = "1.1"
+VERSION = "1.2"
 APP = os.environ.get("APP_URL", "https://ship.pharmacenter.app").rstrip("/")
 KEY = os.environ.get("AGENT_KEY", "")
 PRINTER_ID = os.environ.get("PRINTER_ID", "zebra-1")
@@ -33,6 +33,12 @@ DARKNESS = int(os.environ.get("DARKNESS", "15"))
 DPI = 203
 WIDTH_DOTS = 812   # 4 in
 HEIGHT_DOTS = 1218  # 6 in
+# FedEx's thermal stock (part 156148-434) is 4 x 6.75 in: a 0.75 in doc tab plus
+# the 4x6 label. Measured 2026-12-17: printing at the stock's top put the label
+# 0.75 in early, across the tab. So the label is 6.75 in long and the 4x6
+# image starts below the tab. Plain 4x6 stock: TOP_OFFSET_DOTS=0, STOCK_LENGTH_DOTS=1218.
+TOP_OFFSET_DOTS = int(os.environ.get("TOP_OFFSET_DOTS", "152"))
+STOCK_LENGTH_DOTS = int(os.environ.get("STOCK_LENGTH_DOTS", "1370"))
 PRINT_TIMEOUT = 120
 
 
@@ -106,8 +112,8 @@ def pdf_to_zpl(pdf_path):
     rows = [(row[:dst_row]).ljust(dst_row, b"\x00") for row in rows[:HEIGHT_DOTS]]
     body = b"".join(rows)
     total = len(body)
-    return ("^XA^MD%d^PW%d^LL%d^LH0,0^FO0,0^GFA,%d,%d,%d,%s^FS^XZ" % (
-        DARKNESS, WIDTH_DOTS, HEIGHT_DOTS, total, total, dst_row, body.hex().upper())).encode()
+    return ("^XA^MD%d^PW%d^LL%d^LH0,0^FO0,%d^GFA,%d,%d,%d,%s^FS^XZ" % (
+        DARKNESS, WIDTH_DOTS, STOCK_LENGTH_DOTS, TOP_OFFSET_DOTS, total, total, dst_row, body.hex().upper())).encode()
 
 
 def print_pdf(pdf, title):
