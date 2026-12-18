@@ -54,7 +54,10 @@ export function sandboxConn(): Conn | null {
 // ---------------------------------------------------------------- label stock
 //
 // LETTER: PAPER_85X11_TOP_HALF_LABEL, laser printer (certified 2026-11-13).
-// 4X6: STOCK_4X6, the Zebra ZP 505 thermal printer, via the print queue.
+// 4X6: the Zebra ZP 505 thermal printer, via the print queue. FedEx requires
+// thermal labels as ZPLII (PDF is for laser only), on our actual stock:
+// 4x6.75 fanfold with a 0.75 in doc tab that feeds first (part 156148-434),
+// so FedEx's own ZPL places the label below the tab. The Pi prints it raw.
 // Domestic labels switch to 4X6 when SHIPPING_LABEL_STOCK=4X6 -- set it only
 // after FedEx approves the thermal samples. International stays LETTER: its
 // four pouch copies and the commercial invoice are letter pages.
@@ -62,7 +65,13 @@ export type LabelStock = "LETTER" | "4X6";
 export function labelStockFor(international: boolean): LabelStock {
   return !international && process.env.SHIPPING_LABEL_STOCK === "4X6" ? "4X6" : "LETTER";
 }
-const STOCK_TYPE: Record<LabelStock, string> = { LETTER: "PAPER_85X11_TOP_HALF_LABEL", "4X6": "STOCK_4X6" };
+const STOCK_TYPE: Record<LabelStock, string> = { LETTER: "PAPER_85X11_TOP_HALF_LABEL", "4X6": "STOCK_4X675_LEADING_DOC_TAB" };
+const IMAGE_TYPE: Record<LabelStock, string> = { LETTER: "PDF", "4X6": "ZPLII" };
+/** Stored label file for a stock: extension + content type. */
+export const LABEL_FILE: Record<LabelStock, { ext: string; contentType: string }> = {
+  LETTER: { ext: "pdf", contentType: "application/pdf" },
+  "4X6": { ext: "zpl", contentType: "application/octet-stream" },
+};
 
 export function fedexConfigured(): { ok: boolean; missing: string[] } {
   const missing = ["FEDEX_CLIENT_ID", "FEDEX_CLIENT_SECRET", "FEDEX_ACCOUNT_NUMBER"].filter(
@@ -414,7 +423,7 @@ export async function createShipment(
           : { paymentType: "SENDER" },
       ...(specials.length ? { shipmentSpecialServices: { specialServiceTypes: specials } } : {}),
       labelSpecification: {
-        imageType: "PDF",
+        imageType: IMAGE_TYPE[stock],
         labelStockType: STOCK_TYPE[stock],
       },
       ...(d.customs

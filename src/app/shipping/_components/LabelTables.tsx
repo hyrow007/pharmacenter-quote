@@ -369,7 +369,7 @@ export default function LabelTables({
                           printerOnline={!!printer?.online}
                         />
                       ) : null}
-                      {r.label_path && r.status === "created" ? (
+                      {r.label_path && r.status === "created" && r.label_stock !== "4X6" ? (
                         <a className={s.ghostSm} href={`/api/shipping/labels/${r.id}/pdf`} target="_blank" rel="noreferrer">
                           {t("reprint")}
                         </a>

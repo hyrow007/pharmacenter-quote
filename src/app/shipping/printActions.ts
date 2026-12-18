@@ -119,9 +119,10 @@ function testLabelPdf(lines: string[]): Buffer {
 
 // FedEx certifies each label format from TEST labels: these are made in
 // FedEx's sandbox (FEDEX_SANDBOX_* in Vercel; the Ground-enabled test account
-// 740561073), saved as sandbox/validation-4x6/<service>.pdf, and queued to the
-// Zebra so they come out exactly as live ones will. Print, scan at 600 DPI,
-// submit through the developer portal's Ship API -> Validate form.
+// 740561073), saved as sandbox/validation-4x6/<service>.zpl (ZPLII, as FedEx requires
+// for thermal printers), and queued to the
+// Zebra so they come out exactly as live ones will. Print, stick on letter paper, scan at 600 DPI,
+// email with the Label Cover Sheet to label@fedex.com.
 const SAMPLE_SERVICES: { service: string; residential: boolean }[] = [
   { service: "FEDEX_GROUND", residential: false },
   { service: "GROUND_HOME_DELIVERY", residential: true },
@@ -179,10 +180,10 @@ export async function makeZebraValidationSamples(): Promise<PrintResult> {
       made.push(`${s.service}: ${out.error}${out.detail ? ` — ${out.detail}` : ""}`);
       continue;
     }
-    const path = `sandbox/validation-4x6/${s.service}.pdf`;
+    const path = `sandbox/validation-4x6/${s.service}.zpl`;
     const up = await g.service.storage
       .from("shipping-labels")
-      .upload(path, out.labelPdf, { contentType: "application/pdf", upsert: true });
+      .upload(path, out.labelPdf, { contentType: "application/octet-stream", upsert: true });
     if (up.error) {
       made.push(`${s.service}: ${out.trackingNumber} (not saved: ${up.error.message})`);
       continue;

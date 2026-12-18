@@ -12,7 +12,7 @@ import { revalidatePath } from "next/cache";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { shipGate } from "./_lib/gate";
 import { checkDraft, APPROVAL_THRESHOLD_USD, isInternational, type Draft, type DraftRecipient } from "./_lib/draft";
-import { validateAddress, getRates, createShipment, cancelShipment, cancelPickup, fedexConfigured, labelStockFor, ENVIRONMENT, LIVE } from "./_lib/fedex";
+import { validateAddress, getRates, createShipment, cancelShipment, cancelPickup, fedexConfigured, labelStockFor, LABEL_FILE, ENVIRONMENT, LIVE } from "./_lib/fedex";
 import { DEFAULT_PRINTER, enqueue } from "./_lib/printQueue";
 import type { PickupInfo } from "./pickupActions";
 import type { Customs } from "./_lib/customs";
@@ -133,8 +133,10 @@ async function createAndStore(service: SupabaseClient, row: LabelRow): Promise<A
       .eq("id", row.id);
     return { ok: false, error: made.error, detail: made.detail };
   }
-  const path = `${row.environment}/${row.id}.pdf`;
-  const up = await service.storage.from(BUCKET).upload(path, made.labelPdf, { contentType: "application/pdf", upsert: true });
+  // 4X6 labels are ZPL (thermal); everything else is a PDF.
+  const file = LABEL_FILE[stock];
+  const path = `${row.environment}/${row.id}.${file.ext}`;
+  const up = await service.storage.from(BUCKET).upload(path, made.labelPdf, { contentType: file.contentType, upsert: true });
   // International: the commercial invoice is printed with the label.
   const invPath = `${row.environment}/${row.id}-invoice.pdf`;
   const invUp = made.invoicePdf

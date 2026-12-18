@@ -26,6 +26,16 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   const { data, error } = await g.service.storage.from("shipping-labels").download(path);
   if (error || !data) return NextResponse.json({ ok: false, error: "storage" }, { status: 502 });
   const tracking = (row as { tracking_number?: string | null }).tracking_number ?? id;
+  // Thermal (4X6) labels are ZPL: a download for the Zebra, not a page to view.
+  if (path.endsWith(".zpl")) {
+    return new Response(await data.arrayBuffer(), {
+      headers: {
+        "content-type": "application/octet-stream",
+        "content-disposition": `attachment; filename="FedEx-${tracking}.zpl"`,
+        "cache-control": "private, no-store",
+      },
+    });
+  }
   return new Response(await data.arrayBuffer(), {
     headers: {
       "content-type": "application/pdf",

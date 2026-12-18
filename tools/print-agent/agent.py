@@ -20,7 +20,7 @@ import time
 import urllib.error
 import urllib.request
 
-VERSION = "1.2"
+VERSION = "1.3"
 APP = os.environ.get("APP_URL", "https://ship.pharmacenter.app").rstrip("/")
 KEY = os.environ.get("AGENT_KEY", "")
 PRINTER_ID = os.environ.get("PRINTER_ID", "zebra-1")
@@ -35,9 +35,11 @@ WIDTH_DOTS = 812   # 4 in
 HEIGHT_DOTS = 1218  # 6 in
 # FedEx's thermal stock (part 156148-434) is 4 x 6.75 in: a 0.75 in doc tab plus
 # the 4x6 label. Measured 2026-12-17: printing at the stock's top put the label
-# 0.75 in early, across the tab. So the label is 6.75 in long and the 4x6
+# 0.75 in early, across the tab. On 12/18 the FedEx samples at 152 dots just
+# touched the tab's cut line with ~0.1 in spare at the bottom, so the offset is
+# 162 dots (0.8 in) on 6.75 in stock. The 4x6
 # image starts below the tab. Plain 4x6 stock: TOP_OFFSET_DOTS=0, STOCK_LENGTH_DOTS=1218.
-TOP_OFFSET_DOTS = int(os.environ.get("TOP_OFFSET_DOTS", "152"))
+TOP_OFFSET_DOTS = int(os.environ.get("TOP_OFFSET_DOTS", "162"))
 STOCK_LENGTH_DOTS = int(os.environ.get("STOCK_LENGTH_DOTS", "1370"))
 PRINT_TIMEOUT = 120
 
@@ -125,10 +127,17 @@ def print_pdf(pdf, title):
             # A stopped queue (paper out, lid open) is re-enabled once; if the
             # printer still refuses, the job fails with CUPS's own words.
             run(["cupsenable", CUPS])
-        try:
-            zpl = pdf_to_zpl(path)
-        except Exception as e:  # noqa: BLE001
-            return False, "could not render the label: %s" % e
+        if pdf[:5] == b"%PDF-":
+            try:
+                zpl = pdf_to_zpl(path)
+            except Exception as e:  # noqa: BLE001
+                return False, "could not render the label: %s" % e
+        elif b"^XA" in pdf[:4096]:
+            # FedEx ZPLII (thermal labels): sent as is, with our darkness
+            # after the first ^XA. FedEx places it on the doc-tab stock.
+            zpl = pdf.replace(b"^XA", b"^XA^MD%d" % DARKNESS, 1)
+        else:
+            return False, "not a PDF or ZPL label"
         zpl_path = path + ".zpl"
         with open(zpl_path, "wb") as f:
             f.write(zpl)

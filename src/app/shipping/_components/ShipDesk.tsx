@@ -308,9 +308,11 @@ export default function ShipDesk({ lang }: { lang: Lang }) {
             result.status === "created" ? (
               <div className={s.success}>
                 {t("created", { tracking: result.trackingNumber })}{" "}
-                <a href={`/api/shipping/labels/${result.id}/pdf`} target="_blank" rel="noreferrer">
-                  {t("openPdf")}
-                </a>
+                {result.labelStock === "4X6" ? null : (
+                  <a href={`/api/shipping/labels/${result.id}/pdf`} target="_blank" rel="noreferrer">
+                    {t("openPdf")}
+                  </a>
+                )}
                 {draft?.customs ? (
                   <>
                     {" · "}
