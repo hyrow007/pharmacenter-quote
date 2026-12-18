@@ -183,7 +183,7 @@ export async function makeZebraValidationSamples(): Promise<PrintResult> {
     const path = `sandbox/validation-4x6/${s.service}.zpl`;
     const up = await g.service.storage
       .from("shipping-labels")
-      .upload(path, out.labelPdf, { contentType: "application/octet-stream", upsert: true });
+      .upload(path, out.labelPdf, { contentType: "text/plain", upsert: true });
     if (up.error) {
       made.push(`${s.service}: ${out.trackingNumber} (not saved: ${up.error.message})`);
       continue;

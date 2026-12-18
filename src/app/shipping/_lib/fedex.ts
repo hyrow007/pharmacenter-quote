@@ -70,7 +70,7 @@ const IMAGE_TYPE: Record<LabelStock, string> = { LETTER: "PDF", "4X6": "ZPLII" }
 /** Stored label file for a stock: extension + content type. */
 export const LABEL_FILE: Record<LabelStock, { ext: string; contentType: string }> = {
   LETTER: { ext: "pdf", contentType: "application/pdf" },
-  "4X6": { ext: "zpl", contentType: "application/octet-stream" },
+  "4X6": { ext: "zpl", contentType: "text/plain" },
 };
 
 export function fedexConfigured(): { ok: boolean; missing: string[] } {
