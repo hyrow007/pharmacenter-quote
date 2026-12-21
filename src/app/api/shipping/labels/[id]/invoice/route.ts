@@ -3,8 +3,12 @@ import { shipGate } from "@/app/shipping/_lib/gate";
 import { CUSTOMS_ITEMS, splitValue, type Customs, type CustomsItemKey } from "@/app/shipping/_lib/customs";
 import { SHIPPER } from "@/app/shipping/_lib/shipper";
 
-// GET /api/shipping/labels/[id]/invoice -- a commercial invoice made by the app,
-// for an international label FedEx did not return one for (FedEx sometimes
+// GET /api/shipping/labels/[id]/invoice -- the commercial invoice the app makes,
+// signed ("/s/ Name, title") and dated by the person printing it, as the whole
+// set in one print: the 3 pages for the pouch (original + 2 copies), each
+// marked. No file copy (the user: none is kept on paper). Since 2026-12-21 the "Invoice" buttons open this for every
+// international label, so nobody has to sign, date or count copies by hand.
+// Originally only for labels FedEx did not return an invoice for (FedEx sometimes
 // doesn't: an Ecuador International Economy label came back without it,
 // 2026-11-08). Built only from what was declared on the label -- the same
 // descriptions, HS codes, quantities and values sent to FedEx -- so it matches
@@ -15,6 +19,9 @@ import { SHIPPER } from "@/app/shipping/_lib/shipper";
 // FedEx PDF, so every "Invoice" link works for every international label.
 
 export const runtime = "nodejs";
+
+// One print = the 3 pages that ship in the pouch.
+const COPIES = ["ORIGINAL · 1 of 3", "COPY · 2 of 3", "COPY · 3 of 3"];
 
 // Job titles for the "Name and title" line, from PharmaCenter's staff
 // directory (Directory.xlsx, "Updated 11/05/25", given by the user
@@ -183,14 +190,17 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
   .line { border-top: 1px solid #222; padding-top: 4px; font-size: 10px; color: #444; }
   .val { min-height: 18px; padding: 0 2px 3px; font-size: 13px; }
   .sigval { font-family: "Brush Script MT", "Segoe Script", cursive; font-size: 18px; }
+  .copy { text-align: right; font-size: 10px; font-weight: bold; letter-spacing: .5px; color: #333; margin-bottom: 6px; }
+  .page + .page { break-before: page; page-break-before: always; }
   .test { border: 2px solid #b00; color: #b00; font-weight: bold; padding: 6px 10px; margin-bottom: 12px; text-align: center; }
   .noprint { margin: 0 auto 12px; max-width: 8in; padding: 12px 0.45in 0; font-family: Arial, sans-serif; }
   .noprint button { font: inherit; padding: 6px 14px; cursor: pointer; }
   @media print { .noprint { display: none; } .page { padding: 0; } @page { size: letter; margin: 0.5in; } }
 </style></head>
 <body>
-<div class="noprint"><button onclick="window.print()">Print</button> Print 4: 3 go in the clear FedEx pouch behind the label pages (1 original + 2 copies), 1 stays on file. Nothing goes inside the sealed box.</div>
-<div class="page">
+<div class="noprint"><button onclick="window.print()">Print</button> This prints all 3 pages, already signed and dated. All 3 go in the clear FedEx pouch behind the label pages. Nothing goes inside the sealed box.</div>
+${COPIES.map((copyMark) => `<div class="page">
+  <div class="copy">${copyMark}</div>
   ${test ? '<div class="test">TEST LABEL — NOT A REAL SHIPMENT</div>' : ""}
   <h1>COMMERCIAL INVOICE</h1>
   <div class="sub">Samples, no commercial value. ${row.contents ? `${esc(row.contents)}. ` : ""}Not for resale.</div>
@@ -231,7 +241,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
     <div><div class="val">${esc(signer)}, ${esc(title)}</div><div class="line">Name and title</div></div>
     <div><div class="val">${esc(signedOn)}</div><div class="line">Date</div></div>
   </div>
-</div>
+</div>`).join("\n")}
 <script>window.addEventListener("load", function () { setTimeout(function () { window.print(); }, 300); });</script>
 </body></html>`;
 

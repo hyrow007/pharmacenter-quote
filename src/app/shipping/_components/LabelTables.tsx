@@ -375,7 +375,7 @@ export default function LabelTables({
                         </a>
                       ) : null}
                       {(r.invoice_path || r.international) && r.status === "created" ? (
-                        <a className={s.ghostSm} href={`/api/shipping/labels/${r.id}/pdf?doc=invoice`} target="_blank" rel="noreferrer">
+                        <a className={s.ghostSm} href={`/api/shipping/labels/${r.id}/invoice`} target="_blank" rel="noreferrer">
                           {t("invoice")}
                         </a>
                       ) : null}

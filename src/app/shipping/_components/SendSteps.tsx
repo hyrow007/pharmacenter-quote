@@ -14,12 +14,12 @@ type Props = {
   international: boolean;
   signature?: boolean;
   recipientPays?: boolean;
-  appInvoice?: boolean; // FedEx sent no invoice: the app's one is used
+  appInvoice?: boolean; // unused since 12/21: every Invoice button opens the app's signed set
   service?: string | null;
   inbound?: boolean;
 };
 
-export default function SendSteps({ lang, international, signature, recipientPays, appInvoice, service, inbound }: Props) {
+export default function SendSteps({ lang, international, signature, recipientPays, service, inbound }: Props) {
   const es = lang === "es";
   if (inbound) {
     const steps = es
@@ -70,8 +70,8 @@ export default function SendSteps({ lang, international, signature, recipientPay
         ? "Doble cada hoja por la línea y póngalas todas en una sola bolsa transparente de FedEx, en el orden que dice cada hoja: la etiqueta y la copia del destinatario (CONSIGNEE COPY) al frente, las copias de FedEx detrás."
         : "Fold each page on the line and put all of them in one clear FedEx pouch, in the order printed on each page: the label and the CONSIGNEE COPY facing out, the FedEx copies behind them.",
       es
-        ? `Factura comercial: imprima 4 — 3 van en la misma bolsa detrás de las hojas de la etiqueta (1 original + 2 copias) y 1 queda en el archivo.${appInvoice ? " Esta la hizo la app y ya va firmada." : " Firme y feche la original a mano antes de meterla."}`
-        : `Commercial invoice: print 4 — 3 go in the same pouch behind the label pages (1 original + 2 copies) and 1 stays on file.${appInvoice ? " This one was made by the app and is already signed." : " Sign and date the original by hand before it goes in."}`,
+        ? "Factura comercial: el botón Factura imprime las 3 hojas, ya firmadas y fechadas. Las 3 van en la misma bolsa detrás de las hojas de la etiqueta."
+        : "Commercial invoice: the Invoice button prints all 3 pages, already signed and dated. All 3 go in the same pouch behind the label pages.",
       es
         ? "Pegue la bolsa en la cara más grande de la caja. Nada de la factura va dentro de la caja sellada."
         : "Stick the pouch on the largest side of the box. No invoice goes inside the sealed box.",

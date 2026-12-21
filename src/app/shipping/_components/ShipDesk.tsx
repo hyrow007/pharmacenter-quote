@@ -316,7 +316,7 @@ export default function ShipDesk({ lang }: { lang: Lang }) {
                 {draft?.customs ? (
                   <>
                     {" · "}
-                    <a href={`/api/shipping/labels/${result.id}/pdf?doc=invoice`} target="_blank" rel="noreferrer">
+                    <a href={`/api/shipping/labels/${result.id}/invoice`} target="_blank" rel="noreferrer">
                       {t("openInvoice")}
                     </a>
                   </>
