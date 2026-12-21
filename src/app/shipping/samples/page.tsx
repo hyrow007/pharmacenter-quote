@@ -25,7 +25,7 @@ export default async function SamplesPage() {
     g.service.from("shipping_printers").select(PRINTER_COLS).eq("id", "dymo-1").maybeSingle(),
     g.service
       .from("shipping_print_jobs")
-      .select("id, title, status, error, requested_by, requested_at")
+      .select("id, title, status, error, requested_by, requested_at, payload")
       .eq("printer_id", "dymo-1")
       .order("requested_at", { ascending: false })
       .limit(15),

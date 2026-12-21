@@ -37,7 +37,7 @@ export function online(p: Pick<PrinterInfo, "last_seen_at"> | null): boolean {
 
 export async function enqueue(
   service: SupabaseClient,
-  job: { labelId: string | null; filePath: string; title: string; by: string; printerId?: string },
+  job: { labelId: string | null; filePath: string; title: string; by: string; printerId?: string; payload?: unknown },
 ): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
   const { data, error } = await service
     .from("shipping_print_jobs")
@@ -47,6 +47,7 @@ export async function enqueue(
       file_path: job.filePath,
       title: job.title.slice(0, 120),
       requested_by: job.by,
+      ...(job.payload !== undefined ? { payload: job.payload } : {}),
     })
     .select("id")
     .single();

@@ -13,6 +13,7 @@ export type SampleJob = {
   error: string | null;
   requested_by: string;
   requested_at: string;
+  payload: { text?: string; copies?: number } | null;
 };
 
 const TEMPLATE = "Omega 3\n1,000 mg\n18/12 Softgels\n\nLot: \n\nFor Testing\nPurposes Only";
@@ -31,6 +32,7 @@ const T = {
     err: "Could not send: {e}",
     recent: "Recent sample labels",
     again: "Print again",
+    loaded: "Loaded into the editor — change anything, then Print on DYMO.",
     reset: "Start from the example",
     st: { queued: "queued", sent: "printing", printed: "printed", failed: "failed", cancelled: "cancelled" },
   },
@@ -47,6 +49,7 @@ const T = {
     err: "No se pudo enviar: {e}",
     recent: "Etiquetas de muestra recientes",
     again: "Imprimir otra vez",
+    loaded: "Cargada en el editor — cambia lo que quieras y luego Imprimir en la DYMO.",
     reset: "Usar el ejemplo",
     st: { queued: "en cola", sent: "imprimiendo", printed: "impresa", failed: "falló", cancelled: "cancelada" },
   },
@@ -77,7 +80,19 @@ export default function SampleLabelsClient({
       setMsg(r.ok ? t.sent : t.err.replace("{e}", r.detail ?? r.error));
       router.refresh();
     });
-  const again = (id: string) =>
+  // "Print again": put the earlier label back in the editor to tweak and print.
+  // Jobs from before the editor saved its text (12/21 tests) reprint as they were.
+  const again = (j: SampleJob) => {
+    if (j.payload?.text) {
+      setText(j.payload.text);
+      setCopies(Math.min(100, Math.max(1, Number(j.payload.copies) || 1)));
+      setMsg(t.loaded);
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      return;
+    }
+    reprint(j.id);
+  };
+  const reprint = (id: string) =>
     start(async () => {
       const r = await reprintSample(id);
       setMsg(r.ok ? t.sent : t.err.replace("{e}", r.detail ?? r.error));
@@ -166,7 +181,7 @@ export default function SampleLabelsClient({
                   <td>{j.requested_by.split("@")[0]}</td>
                   <td title={j.error ?? undefined}>{t.st[j.status]}</td>
                   <td>
-                    <button className={s.ghostSm} onClick={() => again(j.id)} disabled={busy}>
+                    <button className={s.ghostSm} onClick={() => again(j)} disabled={busy}>
                       {t.again}
                     </button>
                   </td>

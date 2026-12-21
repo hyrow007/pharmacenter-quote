@@ -29,7 +29,14 @@ export async function printSampleLabels(text: string, copies: number): Promise<S
   if (up.error) return { ok: false, error: "storage_failed", detail: up.error.message };
   const lot = lines.find((l) => /lot/i.test(l))?.trim();
   const title = `${lines[0].trim()}${lot ? ` · ${lot}` : ""} ×${n}`;
-  const q = await enqueue(g.service, { labelId: null, filePath: path, title, by: g.email, printerId: DYMO_PRINTER });
+  const q = await enqueue(g.service, {
+    labelId: null,
+    filePath: path,
+    title,
+    by: g.email,
+    printerId: DYMO_PRINTER,
+    payload: { text: lines.join("\n"), copies: n },
+  });
   if (!q.ok) return { ok: false, error: "queue_failed", detail: q.error };
   revalidatePath("/shipping/samples");
   return { ok: true, jobId: q.id };
