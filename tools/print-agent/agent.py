@@ -20,12 +20,18 @@ import time
 import urllib.error
 import urllib.request
 
-VERSION = "1.3"
+VERSION = "1.4"
 APP = os.environ.get("APP_URL", "https://ship.pharmacenter.app").rstrip("/")
 KEY = os.environ.get("AGENT_KEY", "")
 PRINTER_ID = os.environ.get("PRINTER_ID", "zebra-1")
 CUPS = os.environ.get("CUPS_PRINTER", "zebra")
 POLL = float(os.environ.get("POLL_SECONDS", "3"))
+# Optional second printer on the same Pi: the DYMO LabelWriter 4XL for sample-
+# bottle labels (DYMO 30334, 2.25 x 1.25 in). Its PDFs go through the CUPS
+# DYMO driver as they are (no ZPL). Set by install.sh when a DYMO is on USB.
+DYMO_PRINTER_ID = os.environ.get("DYMO_PRINTER_ID", "")
+DYMO_CUPS = os.environ.get("DYMO_CUPS_PRINTER", "dymo")
+DYMO_MEDIA = os.environ.get("DYMO_MEDIA", "w162h90")
 # ZPL ^MD darkness adjustment (-30..30). The CUPS raster path printed blank on
 # PharmaCenter's FedEx fanfold stock (2026-12-17); a direct ZPL job with ^MD15
 # printed dark, so labels are rendered here and sent as a ZPL graphic.
@@ -48,14 +54,14 @@ def log(*a):
     print(time.strftime("%Y-%m-%d %H:%M:%S"), *a, flush=True)
 
 
-def post(path, body):
+def post(path, body, printer_id=None):
     req = urllib.request.Request(
         APP + path,
         data=json.dumps(body).encode(),
         method="POST",
         headers={
             "Authorization": "Bearer " + KEY,
-            "X-Printer-Id": PRINTER_ID,
+            "X-Printer-Id": printer_id or PRINTER_ID,
             "Content-Type": "application/json",
             "User-Agent": "pharmacenter-print-agent/" + VERSION,
         },
@@ -69,16 +75,17 @@ def run(cmd, timeout=15):
     return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
 
 
-def printer_status():
+def printer_status(cups=None):
+    cups = cups or CUPS
     try:
-        out = run(["lpstat", "-p", CUPS]).stdout.strip()
-        return out.splitlines()[0][:200] if out else "printer '%s' not found in CUPS" % CUPS
+        out = run(["lpstat", "-p", cups]).stdout.strip()
+        return out.splitlines()[0][:200] if out else "printer '%s' not found in CUPS" % cups
     except Exception as e:  # noqa: BLE001
         return "lpstat failed: %s" % e
 
 
-def printer_disabled():
-    return "disabled" in printer_status()
+def printer_disabled(cups=None):
+    return "disabled" in printer_status(cups)
 
 
 def pdf_to_zpl(pdf_path):
@@ -118,16 +125,23 @@ def pdf_to_zpl(pdf_path):
         DARKNESS, WIDTH_DOTS, STOCK_LENGTH_DOTS, TOP_OFFSET_DOTS, total, total, dst_row, body.hex().upper())).encode()
 
 
-def print_pdf(pdf, title):
+def print_pdf(pdf, title, cups=None, kind="zebra"):
+    cups = cups or CUPS
     with tempfile.NamedTemporaryFile(suffix=".pdf", delete=False) as f:
         f.write(pdf)
         path = f.name
     try:
-        if printer_disabled():
+        if printer_disabled(cups):
             # A stopped queue (paper out, lid open) is re-enabled once; if the
             # printer still refuses, the job fails with CUPS's own words.
-            run(["cupsenable", CUPS])
-        if pdf[:5] == b"%PDF-":
+            run(["cupsenable", cups])
+        if kind == "cups":
+            # DYMO: the PDF is already the label's size; the CUPS driver prints it.
+            if pdf[:5] != b"%PDF-":
+                return False, "not a PDF label"
+            cmd = ["lp", "-d", cups, "-t", (title or "label")[:60], "-o", "PageSize=" + DYMO_MEDIA, path]
+            zpl = None
+        elif pdf[:5] == b"%PDF-":
             try:
                 zpl = pdf_to_zpl(path)
             except Exception as e:  # noqa: BLE001
@@ -138,27 +152,30 @@ def print_pdf(pdf, title):
             zpl = pdf.replace(b"^XA", b"^XA^MD%d" % DARKNESS, 1)
         else:
             return False, "not a PDF or ZPL label"
-        zpl_path = path + ".zpl"
-        with open(zpl_path, "wb") as f:
-            f.write(zpl)
-        r = run(["lp", "-d", CUPS, "-t", (title or "label")[:60], "-o", "raw", zpl_path], timeout=30)
-        try:
-            os.unlink(zpl_path)
-        except OSError:
-            pass
+        if zpl is not None:
+            zpl_path = path + ".zpl"
+            with open(zpl_path, "wb") as f:
+                f.write(zpl)
+            cmd = ["lp", "-d", cups, "-t", (title or "label")[:60], "-o", "raw", zpl_path]
+        r = run(cmd, timeout=30)
+        if zpl is not None:
+            try:
+                os.unlink(zpl_path)
+            except OSError:
+                pass
         if r.returncode != 0:
             return False, (r.stderr or r.stdout).strip()[:300] or "lp failed"
         m = re.search(r"request id is (\S+)", r.stdout)
         job = m.group(1) if m else None
         deadline = time.time() + PRINT_TIMEOUT
         while time.time() < deadline:
-            pending = run(["lpstat", "-o", CUPS]).stdout
+            pending = run(["lpstat", "-o", cups]).stdout
             if not job or job not in pending:
                 return True, None
-            if printer_disabled():
-                return False, printer_status()
+            if printer_disabled(cups):
+                return False, printer_status(cups)
             time.sleep(1)
-        return False, "still in the CUPS queue after %ds: %s" % (PRINT_TIMEOUT, printer_status())
+        return False, "still in the CUPS queue after %ds: %s" % (PRINT_TIMEOUT, printer_status(cups))
     finally:
         try:
             os.unlink(path)
@@ -166,24 +183,42 @@ def print_pdf(pdf, title):
             pass
 
 
+def printers():
+    """(printer id, CUPS queue, kind) for each printer this Pi serves."""
+    out = [(PRINTER_ID, CUPS, "zebra")]
+    if DYMO_PRINTER_ID and "not found" not in printer_status(DYMO_CUPS):
+        out.append((DYMO_PRINTER_ID, DYMO_CUPS, "cups"))
+    return out
+
+
+def poll_once(pid, cups, kind):
+    """Ask for one job for this printer and print it. True if there was one."""
+    r = post("/api/shipping/print-agent/next", {"status": printer_status(cups), "version": VERSION}, pid)
+    job = r.get("job")
+    if not job:
+        return False
+    log("%s job %s: %s" % (pid, job["id"], job.get("title")))
+    ok, err = print_pdf(base64.b64decode(r["pdf"]), job.get("title") or "", cups, kind)
+    post("/api/shipping/print-agent/done", {"id": job["id"], "ok": ok, "error": err}, pid)
+    log("%s job %s: %s" % (pid, job["id"], "printed" if ok else "FAILED " + str(err)))
+    return True
+
+
 def main():
     if not KEY:
         log("AGENT_KEY is not set (see /etc/pharmacenter-print-agent.env)")
         sys.exit(2)
-    log("print agent %s for %s -> CUPS '%s', polling %s every %ss" % (VERSION, PRINTER_ID, CUPS, APP, POLL))
+    log("print agent %s polling %s every %ss for %s" % (
+        VERSION, APP, POLL, ", ".join("%s -> CUPS '%s'" % (p, c) for p, c, _ in printers())))
     backoff = POLL
     while True:
+        busy = False
         try:
-            r = post("/api/shipping/print-agent/next", {"status": printer_status(), "version": VERSION})
+            for pid, cups, kind in printers():
+                busy = poll_once(pid, cups, kind) or busy
             backoff = POLL
-            job = r.get("job")
-            if not job:
+            if not busy:
                 time.sleep(POLL)
-                continue
-            log("job %s: %s" % (job["id"], job.get("title")))
-            ok, err = print_pdf(base64.b64decode(r["pdf"]), job.get("title") or "")
-            post("/api/shipping/print-agent/done", {"id": job["id"], "ok": ok, "error": err})
-            log("job %s: %s" % (job["id"], "printed" if ok else "FAILED " + str(err)))
         except urllib.error.HTTPError as e:
             log("app said %s %s" % (e.code, e.reason))
             if e.code == 401:

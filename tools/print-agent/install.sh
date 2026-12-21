@@ -20,6 +20,8 @@ if [ "$(id -u)" -ne 0 ]; then echo "Run it with sudo."; exit 1; fi
 echo "== Installing CUPS and Python"
 apt-get update -qq
 apt-get install -y -qq cups python3 curl poppler-utils >/dev/null
+# DYMO LabelWriter driver, for the optional sample-label printer.
+apt-get install -y -qq printer-driver-dymo >/dev/null 2>&1 || echo "   (DYMO driver not installed; only needed for the DYMO)"
 
 echo "== Finding the Zebra on USB"
 systemctl enable --now cups >/dev/null 2>&1 || true
@@ -42,9 +44,32 @@ lpadmin -d zebra
 cupsenable zebra || true
 cupsaccept zebra || true
 
+echo "== Looking for a DYMO LabelWriter on USB (optional, for sample labels)"
+DYMO_URI="$(lpinfo -v 2>/dev/null | awk 'tolower($0) ~ /usb:\/\/dymo/ {print $2; exit}')"
+DYMO_ENV=""
+if [ -n "$DYMO_URI" ]; then
+  echo "   $DYMO_URI"
+  DYMO_PPD="$(lpinfo -m 2>/dev/null | awk 'tolower($0) ~ /labelwriter 4xl/ {print $1; exit}')"
+  [ -z "$DYMO_PPD" ] && DYMO_PPD="$(lpinfo -m 2>/dev/null | awk 'tolower($0) ~ /labelwriter/ {print $1; exit}')"
+  if [ -n "$DYMO_PPD" ]; then
+    lpadmin -p dymo -E -v "$DYMO_URI" -m "$DYMO_PPD"
+    lpadmin -p dymo -o PageSize=w162h90 2>/dev/null || true
+    cupsenable dymo || true
+    cupsaccept dymo || true
+    echo "   added to CUPS as 'dymo' ($DYMO_PPD, 30334 labels 2.25 x 1.25 in)"
+    DYMO_ENV="DYMO_PRINTER_ID=dymo-1
+DYMO_CUPS_PRINTER=dymo
+DYMO_MEDIA=w162h90"
+  else
+    echo "   no DYMO driver found in CUPS; skipping the DYMO"
+  fi
+else
+  echo "   none found (plug it into the Pi and run this again to add it)"
+fi
+
 echo "== Installing the agent"
 install -d -m 755 /opt/pharmacenter-print-agent
-curl -fsSL "$APP_URL/api/shipping/print-agent/agent" -o /opt/pharmacenter-print-agent/agent.py
+curl -fsSL --retry 5 --retry-all-errors "$APP_URL/api/shipping/print-agent/agent" -o /opt/pharmacenter-print-agent/agent.py
 chmod 755 /opt/pharmacenter-print-agent/agent.py
 
 umask 077
@@ -57,6 +82,7 @@ POLL_SECONDS=3
 DARKNESS=15
 TOP_OFFSET_DOTS=${TOP_OFFSET_DOTS:-162}
 STOCK_LENGTH_DOTS=${STOCK_LENGTH_DOTS:-1370}
+$DYMO_ENV
 CONF
 chmod 600 /etc/pharmacenter-print-agent.env
 
@@ -85,4 +111,5 @@ sleep 4
 systemctl --no-pager --lines=5 status pharmacenter-print-agent || true
 echo
 echo "Done. On ship.pharmacenter.app the Zebra line should now say 'online'."
+[ -n "$DYMO_ENV" ] && echo "The DYMO is on ship.pharmacenter.app/samples."
 echo "Logs: journalctl -u pharmacenter-print-agent -f"

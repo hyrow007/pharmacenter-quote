@@ -60,13 +60,14 @@ export async function setAutoPrint(on: boolean): Promise<PrintResult> {
   return { ok: true };
 }
 
-/** A fresh key for the Pi agent. Shown once; the old key stops working. */
+/** A fresh key for the Pi agent. Shown once; the old key stops working.
+ *  One agent on the Pi serves every printer (Zebra + DYMO), so all rows get it. */
 export async function issueAgentKey(): Promise<PrintResult> {
   const g = await shipGate();
   if (!g.ok) return { ok: false, error: g.error };
   if (!g.admin) return { ok: false, error: "not_admin" };
   const { key, hash } = newAgentKey();
-  const { error } = await g.service.from("shipping_printers").update({ agent_key_hash: hash }).eq("id", DEFAULT_PRINTER);
+  const { error } = await g.service.from("shipping_printers").update({ agent_key_hash: hash }).in("id", [DEFAULT_PRINTER, "dymo-1"]);
   if (error) return { ok: false, error: "db_failed", detail: error.message };
   return { ok: true, key };
 }

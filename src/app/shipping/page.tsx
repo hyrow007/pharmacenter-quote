@@ -69,6 +69,9 @@ export default async function ShippingPage() {
               <p className="lede" style={{ marginTop: 4, marginBottom: 0 }}>{t("lede")}</p>
             </div>
             <div className={s.headSide}>
+              <a className={s.ghostSm} href={onShipHost ? "/samples" : "/shipping/samples"}>
+                🏷 {lang === "es" ? "Etiquetas de muestras" : "Sample labels"}
+              </a>
               {g.admin ? (
                 <a className={s.ghostSm} href={onShipHost ? "/import" : "/shipping/import"}>{t("impLink")}</a>
               ) : null}
