@@ -31,7 +31,29 @@ export const MAX_SAMPLE_LINES = 12;
 export const MAX_SAMPLE_COPIES = 100;
 
 /** Portrait label content: lines (blank lines kept as gaps), centred. */
+// Along-the-feed nudge in pt (+ moves the print toward the label's start).
+// The first test on 12/21 printed ~0.4 in late; set SAMPLE_LABEL_SHIFT_PT in
+// Vercel to tune without a code change.
+const SHIFT = Number(process.env.SAMPLE_LABEL_SHIFT_PT ?? "0") || 0;
+
+/** "#calibrate": the label's outline, centre lines and an arrow, to measure offsets. */
+function calibrateContent(rotateCw: boolean): string {
+  const W = 90;
+  const H = 162;
+  return [
+    rotateCw ? "0 -1 1 0 0 90 cm" : "0 1 -1 0 162 0 cm",
+    `1 0 0 1 ${SHIFT} 0 cm`,
+    "1 w 2 2 86 158 re S",
+    `0.5 w ${W / 2} 6 m ${W / 2} ${H - 6} l S 6 ${H / 2} m ${W - 6} ${H / 2} l S`,
+    `BT /F1 9 Tf 30 ${H - 20} Td (TOP) Tj ET`,
+    `BT /F1 7 Tf 12 ${H / 2 + 6} Td (LEFT) Tj ET`,
+    `BT /F1 7 Tf 58 ${H / 2 + 6} Td (RIGHT) Tj ET`,
+    `BT /F1 7 Tf 22 14 Td (shift ${SHIFT}) Tj ET`,
+  ].join("\n");
+}
+
 function pageContent(lines: string[], rotateCw: boolean): string {
+  if (lines.length === 1 && lines[0].trim().toLowerCase() === "#calibrate") return calibrateContent(rotateCw);
   const W = 90; // portrait width, pt (1.25 in)
   const H = 162; // portrait height, pt (2.25 in)
   const margin = 7;
@@ -47,6 +69,7 @@ function pageContent(lines: string[], rotateCw: boolean): string {
   const ops: string[] = [];
   // Rotate the page so the portrait label reads upright on the 162 x 90 stock.
   ops.push(rotateCw ? "0 -1 1 0 0 90 cm" : "0 1 -1 0 162 0 cm");
+  if (SHIFT) ops.push(`1 0 0 1 ${SHIFT} 0 cm`);
   for (const l of clean) {
     if (l) {
       let size = base;
