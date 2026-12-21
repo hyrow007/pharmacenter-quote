@@ -31,18 +31,20 @@ for i in 1 2 3 4 5; do
   [ -n "$URI" ] && break
   sleep 2
 done
-if [ -z "$URI" ]; then
-  echo "No Zebra found on USB. Check the cable and that the printer is on (green light), then run this again."
-  exit 1
+if [ -n "$URI" ]; then
+  echo "   $URI"
+  echo "== Adding it to CUPS as 'zebra' (ZPL, 4x6 in)"
+  lpadmin -p zebra -E -v "$URI" -m drv:///sample.drv/zebra.ppd
+  lpadmin -p zebra -o PageSize=w288h432 2>/dev/null || lpadmin -p zebra -o media=Custom.4x6in || true
+  lpadmin -d zebra
+  cupsenable zebra || true
+  cupsaccept zebra || true
+elif lpstat -p zebra >/dev/null 2>&1; then
+  # Unplugged right now: keep the queue set up earlier; it prints when it's back.
+  echo "   not connected right now; keeping the Zebra already set up (it prints once it's plugged back in)"
+else
+  echo "   no Zebra on USB (plug it in and run this again to add it)"
 fi
-echo "   $URI"
-
-echo "== Adding it to CUPS as 'zebra' (ZPL, 4x6 in)"
-lpadmin -p zebra -E -v "$URI" -m drv:///sample.drv/zebra.ppd
-lpadmin -p zebra -o PageSize=w288h432 2>/dev/null || lpadmin -p zebra -o media=Custom.4x6in || true
-lpadmin -d zebra
-cupsenable zebra || true
-cupsaccept zebra || true
 
 echo "== Looking for a DYMO LabelWriter on USB (optional, for sample labels)"
 DYMO_URI="$(lpinfo -v 2>/dev/null | awk 'tolower($0) ~ /usb:\/\/dymo/ {print $2; exit}')"
