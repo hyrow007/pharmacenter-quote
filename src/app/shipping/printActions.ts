@@ -133,6 +133,84 @@ const SAMPLE_SERVICES: { service: string; residential: boolean }[] = [
   { service: "PRIORITY_OVERNIGHT", residential: false },
 ];
 
+// International thermal samples (FedEx approved domestic thermal only, 12/22):
+// the same services as the letter-paper approval in November, to Mexico City,
+// with a small declared sample. Saved as sandbox/validation-4x6-intl/<svc>.zpl.
+const INTL_SAMPLES: { service: string }[] = [
+  { service: "INTERNATIONAL_PRIORITY" },
+  { service: "INTERNATIONAL_ECONOMY" },
+  { service: "FEDEX_INTERNATIONAL_CONNECT_PLUS" },
+];
+
+export async function makeZebraIntlValidationSamples(): Promise<PrintResult> {
+  const g = await shipGate();
+  if (!g.ok) return { ok: false, error: g.error };
+  if (!g.admin) return { ok: false, error: "not_admin" };
+  const conn: Conn | null = sandboxConn();
+  if (!conn) return { ok: false, error: "sandbox_not_configured", detail: "FEDEX_SANDBOX_CLIENT_ID / _SECRET / _ACCOUNT" };
+  const made: string[] = [];
+  for (const s of INTL_SAMPLES) {
+    const draft: Draft = {
+      inbound: false,
+      recipientId: null,
+      recipient: {
+        kind: "other",
+        company: "Validation Sample Co",
+        contactName: "Label Validation",
+        phone: "5255555555",
+        email: null,
+        streetLines: ["Paseo de la Reforma 222"],
+        city: "Ciudad de Mexico",
+        stateProvince: "CMX",
+        postalCode: "06600",
+        countryCode: "MX",
+        residential: false,
+        validated: true,
+        acceptUnverified: false,
+      },
+      purpose: "other",
+      purposeNote: "FedEx 4x6 international label validation",
+      customerId: null,
+      vendorId: null,
+      soNumber: null,
+      contents: "Validation sample",
+      packages: [{ weightLb: 2, lengthIn: 8, widthIn: 5, heightIn: 3, presetId: null }],
+      serviceType: s.service,
+      serviceName: null,
+      payer: "shipper",
+      payerAccount: null,
+      signatureRequired: false,
+      saturdayDelivery: false,
+      quotedCost: null,
+      quotedCurrency: null,
+      customs: {
+        documentsOnly: false,
+        lines: [{ item: "supplement_finished", quantity: 1, note: "Sample, no commercial value" }],
+        declaredValue: 25,
+        recipientTaxId: null,
+      },
+    };
+    const out = await createShipment(draft, { stock: "4X6", conn });
+    if (!out.ok) {
+      made.push(`${s.service}: ${out.error}${out.detail ? ` — ${out.detail}` : ""}`);
+      continue;
+    }
+    const path = `sandbox/validation-4x6-intl/${s.service}.zpl`;
+    const up = await g.service.storage
+      .from("shipping-labels")
+      .upload(path, out.labelPdf, { contentType: "text/plain", upsert: true });
+    if (up.error) {
+      made.push(`${s.service}: ${out.trackingNumber} (not saved: ${up.error.message})`);
+      continue;
+    }
+    await enqueue(g.service, { labelId: null, filePath: path, title: `Validation intl ${s.service} ${out.trackingNumber}`, by: g.email });
+    const labels = (out.labelPdf.toString("latin1").match(/\^XA/g) ?? []).length;
+    made.push(`${s.service}: ${out.trackingNumber} (${labels} label${labels === 1 ? "" : "s"})`);
+  }
+  revalidatePath("/shipping");
+  return { ok: true, made };
+}
+
 export async function makeZebraValidationSamples(): Promise<PrintResult> {
   const g = await shipGate();
   if (!g.ok) return { ok: false, error: g.error };

@@ -85,7 +85,7 @@ export default async function ShippingPage() {
             <p className={s.warn}>{t("err_generic", { e: (pending.error ?? recent.error)!.message })}</p>
           ) : null}
 
-          <ShipDesk lang={lang} />
+          <ShipDesk lang={lang} thermal={labelStockFor(false) === "4X6"} thermalIntl={labelStockFor(true) === "4X6"} />
 
           <LabelTables
             lang={lang}
@@ -97,6 +97,7 @@ export default async function ShippingPage() {
             printer={printer ? { name: printer.name, auto_print: printer.auto_print, last_seen_at: printer.last_seen_at, last_status: printer.last_status, online: online(printer) } : null}
             jobs={jobs}
             thermal={labelStockFor(false) === "4X6"}
+            thermalIntl={labelStockFor(true) === "4X6"}
           />
           <p className={s.foot}>{t("foot")}</p>
         </div>

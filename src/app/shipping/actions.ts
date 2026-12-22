@@ -68,7 +68,7 @@ async function earlierToSameRecipient(
 }
 
 const LABEL_COLS =
-  "id, environment, status, purpose, purpose_note, customer_id, vendor_id, so_number, recipient_id, recipient_snapshot, contents, packages, international, service_type, payer, payer_account, signature_required, saturday_delivery, rated_cost, requested_by, approval_required, tracking_number, customs, rate_detail, inbound";
+  "id, environment, status, purpose, purpose_note, customer_id, vendor_id, so_number, recipient_id, recipient_snapshot, contents, packages, international, service_type, payer, payer_account, signature_required, saturday_delivery, rated_cost, requested_by, approval_required, tracking_number, customs, rate_detail, inbound, label_stock";
 
 type LabelRow = {
   id: string;
@@ -96,6 +96,7 @@ type LabelRow = {
   approval_required: boolean;
   tracking_number: string | null;
   inbound: boolean | null;
+  label_stock?: string | null;
 };
 
 function rowToDraft(r: LabelRow): Draft {
@@ -124,7 +125,9 @@ function rowToDraft(r: LabelRow): Draft {
 
 /** Create the FedEx label for a row already marked approved, store the PDF, record the outcome. */
 async function createAndStore(service: SupabaseClient, row: LabelRow): Promise<ActionResult> {
-  const stock = labelStockFor(!!row.international);
+  // The format chosen when the label was requested (Zebra 4x6 or letter-paper
+  // PDF), as long as thermal labels are switched on for this kind of label.
+  const stock = row.label_stock === "4X6" && labelStockFor(!!row.international) === "4X6" ? "4X6" : "LETTER";
   const made = await createShipment(rowToDraft(row), { stock });
   if (!made.ok) {
     await service
@@ -179,7 +182,11 @@ async function createAndStore(service: SupabaseClient, row: LabelRow): Promise<A
   return { ok: true, status: "created", id: row.id, trackingNumber: made.trackingNumber, labelStock: stock, autoPrinted };
 }
 
-export async function submitShipment(raw: unknown, confirmSecond = false): Promise<ActionResult> {
+export async function submitShipment(
+  raw: unknown,
+  confirmSecond = false,
+  format: "zebra" | "pdf" = "zebra",
+): Promise<ActionResult> {
   const g = await shipGate();
   if (!g.ok) return { ok: false, error: g.error };
   const cfg = fedexConfigured();
@@ -329,6 +336,8 @@ export async function submitShipment(raw: unknown, confirmSecond = false): Promi
       rate_detail: { service_name: rate.serviceName, transit: rate.transitDays, address_check: addressCheck },
       requested_by: g.email,
       approval_required: needsApproval,
+      // Zebra (4x6 ZPL) unless they picked letter paper, or thermal is off / international.
+      label_stock: format === "pdf" ? "LETTER" : labelStockFor(intl),
     })
     .select(LABEL_COLS)
     .single();

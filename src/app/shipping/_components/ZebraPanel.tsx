@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import type { Lang } from "@/lib/i18n/dict";
-import { setAutoPrint, issueAgentKey, printTestPage, makeZebraValidationSamples } from "../printActions";
+import { setAutoPrint, issueAgentKey, printTestPage, makeZebraValidationSamples, makeZebraIntlValidationSamples } from "../printActions";
 import s from "../shipping.module.css";
 
 // The Zebra ZP 505's status line, and for admins its switches: auto-print,
@@ -57,11 +57,13 @@ export default function ZebraPanel({
   admin,
   printer,
   thermal,
+  thermalIntl = false,
 }: {
   lang: Lang;
   admin: boolean;
   printer: PanelPrinter | null;
   thermal: boolean;
+  thermalIntl?: boolean;
 }) {
   const w = W[lang === "es" ? "es" : "en"];
   const router = useRouter();
@@ -103,6 +105,19 @@ export default function ZebraPanel({
           {thermal ? null : (
             <button type="button" className={s.ghostSm} disabled={busy} onClick={() => window.confirm(w.samplesConfirm) && run(makeZebraValidationSamples)}>{w.samples}</button>
           )}
+          {thermal && !thermalIntl ? (
+            <button
+              type="button"
+              className={s.ghostSm}
+              disabled={busy}
+              onClick={() =>
+                window.confirm("Make 3 FedEx TEST international labels (sandbox, not billed) and print them on the Zebra, for FedEx's international thermal approval?") &&
+                run(makeZebraIntlValidationSamples)
+              }
+            >
+              Make FedEx international 4×6 samples
+            </button>
+          ) : null}
         </>
       ) : null}
       {thermal ? null : <span style={{ flexBasis: "100%" }}>{w.letter}</span>}

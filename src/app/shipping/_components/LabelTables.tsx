@@ -97,6 +97,7 @@ export default function LabelTables({
   printer = null,
   jobs = {},
   thermal = false,
+  thermalIntl = false,
 }: {
   lang: Lang;
   me: string;
@@ -107,6 +108,7 @@ export default function LabelTables({
   printer?: PanelPrinter | null;
   jobs?: Record<string, PrintJobInfo>;
   thermal?: boolean;
+  thermalIntl?: boolean;
 }) {
   const t = makeST(lang);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -296,7 +298,7 @@ export default function LabelTables({
 
       <section className={`${s.panel} ${s.block}`}>
         <h2 className={s.h2}>{t("recentShipTitle")}</h2>
-        <ZebraPanel lang={lang} admin={admin} printer={printer} thermal={thermal} />
+        <ZebraPanel lang={lang} admin={admin} printer={printer} thermal={thermal} thermalIntl={thermalIntl} />
         {log.length === 0 ? (
           <p className={s.muted}>{t("recentShipNone")}</p>
         ) : (

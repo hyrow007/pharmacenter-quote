@@ -59,11 +59,14 @@ export function sandboxConn(): Conn | null {
 // 4x6.75 fanfold with a 0.75 in doc tab that feeds first (part 156148-434),
 // so FedEx's own ZPL places the label below the tab. The Pi prints it raw.
 // Domestic labels switch to 4X6 when SHIPPING_LABEL_STOCK=4X6 -- set it only
-// after FedEx approves the thermal samples. International stays LETTER: its
-// four pouch copies and the commercial invoice are letter pages.
+// after FedEx approves the thermal samples (domestic approved 2026-12-22,
+// case 27898216). International labels go on the Zebra only with
+// SHIPPING_LABEL_STOCK_INTL=4X6, after FedEx approves international thermal
+// samples; their commercial invoice is always the app's letter-paper one.
 export type LabelStock = "LETTER" | "4X6";
 export function labelStockFor(international: boolean): LabelStock {
-  return !international && process.env.SHIPPING_LABEL_STOCK === "4X6" ? "4X6" : "LETTER";
+  const on = international ? process.env.SHIPPING_LABEL_STOCK_INTL : process.env.SHIPPING_LABEL_STOCK;
+  return on === "4X6" ? "4X6" : "LETTER";
 }
 const STOCK_TYPE: Record<LabelStock, string> = { LETTER: "PAPER_85X11_TOP_HALF_LABEL", "4X6": "STOCK_4X675_LEADING_DOC_TAB" };
 const IMAGE_TYPE: Record<LabelStock, string> = { LETTER: "PDF", "4X6": "ZPLII" };
@@ -470,10 +473,20 @@ export async function createShipment(
     ts?.completedShipmentDetail?.shipmentRating?.shipmentRateDetails?.[0]?.totalNetCharge ??
       piece?.netChargeAmount,
   );
+  // Thermal: FedEx may return more than one label document (an international
+  // label plus its copies); one ZPL file holds them all, printed in order.
+  const labelDocs =
+    stock === "4X6"
+      ? pieceDocs.filter((x: any) => x?.encodedLabel && !/INVOICE/i.test(kind(x)))
+      : [];
+  const labelBuf =
+    labelDocs.length > 1
+      ? Buffer.concat(labelDocs.map((x: any) => Buffer.from(String(x.encodedLabel), "base64")))
+      : Buffer.from(String(doc.encodedLabel), "base64");
   return {
     ok: true,
     trackingNumber: tracking,
-    labelPdf: Buffer.from(String(doc.encodedLabel), "base64"),
+    labelPdf: labelBuf,
     invoicePdf: inv ? Buffer.from(String(inv.encodedLabel), "base64") : null,
     netCharge: Number.isFinite(net) ? net : null,
     raw: {

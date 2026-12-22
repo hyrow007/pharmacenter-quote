@@ -32,8 +32,19 @@ const STARTERS: SKey[] = ["start_customer", "start_lab", "start_vendor", "start_
 const money = (n: number | null | undefined, cur = "USD") =>
   n == null ? "—" : n.toLocaleString("en-US", { style: "currency", currency: cur || "USD" });
 
-export default function ShipDesk({ lang }: { lang: Lang }) {
+export default function ShipDesk({
+  lang,
+  thermal = false,
+  thermalIntl = false,
+}: {
+  lang: Lang;
+  thermal?: boolean;
+  thermalIntl?: boolean;
+}) {
   const t = makeST(lang);
+  // Zebra (4x6 thermal) or letter-paper PDF, chosen per label. Only offered
+  // when thermal labels are on; international is always letter paper.
+  const [format, setFormat] = useState<"zebra" | "pdf">("zebra");
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
@@ -125,9 +136,10 @@ export default function ShipDesk({ lang }: { lang: Lang }) {
   function confirm(second = false) {
     if (!draft) return;
     startTransition(async () => {
-      const r = await submitShipment(draft, second);
+      const r = await submitShipment(draft, second, format);
       setResult(r);
-      if (r.ok && r.status === "created") window.open(`/api/shipping/labels/${r.id}/pdf`, "_blank");
+      // A Zebra label is printed with the Zebra button, not opened as a file.
+      if (r.ok && r.status === "created" && r.labelStock !== "4X6") window.open(`/api/shipping/labels/${r.id}/pdf`, "_blank");
     });
   }
 
@@ -290,6 +302,19 @@ export default function ShipDesk({ lang }: { lang: Lang }) {
           <p className={s.missing}>
             {t("missing")}: {blocking.map((p) => t(`m_${p}` as SKey)).join(", ")}
           </p>
+        ) : null}
+
+        {draft && !done && (draft.customs ? thermalIntl : thermal) ? (
+          <div className={s.confirm} style={{ gap: 14, flexWrap: "wrap" }}>
+            <span className={s.muted}>{lang === "es" ? "Imprimir en:" : "Print on:"}</span>
+            <label style={{ cursor: "pointer" }}>
+              <input type="radio" name="fmt" checked={format === "zebra"} onChange={() => setFormat("zebra")} /> 🖨 Zebra (4×6)
+            </label>
+            <label style={{ cursor: "pointer" }}>
+              <input type="radio" name="fmt" checked={format === "pdf"} onChange={() => setFormat("pdf")} />{" "}
+              📄 {lang === "es" ? "PDF (papel carta)" : "PDF (letter paper)"}
+            </label>
+          </div>
         ) : null}
 
         {draft && !done ? (
