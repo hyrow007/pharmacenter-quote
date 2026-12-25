@@ -8,7 +8,8 @@ import s from "./dielines.module.css";
 
 // /dielines -- the chooser: which kind of dieline. Served at
 // dieline.pharmacenter.app/ by the host rewrite in middleware.ts. Sachet is
-// built (/dielines/sachet), bottle labels too (/dielines/bottle); blister is next.
+// built (/dielines/sachet), bottle labels (/dielines/bottle) and the blister
+// tooling library (/dielines/blister); the blister dieline builder is next.
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Dielines" };
@@ -63,7 +64,7 @@ export default async function DielinesPage() {
   const types = [
     { key: "sachet", icon: <SachetIcon />, title: t("typeSachet"), sub: t("typeSachetSub"), href: `${base}/sachet`, badge: null },
     { key: "bottle", icon: <BottleIcon />, title: t("typeBottle"), sub: t("typeBottleSub"), href: `${base}/bottle`, badge: null },
-    { key: "blister", icon: <BlisterIcon />, title: t("typeBlister"), sub: t("typeBlisterSub"), href: null, badge: t("badgeSoon") },
+    { key: "blister", icon: <BlisterIcon />, title: t("typeBlister"), sub: t("typeBlisterSub"), href: `${base}/blister`, badge: null },
   ];
 
   return (

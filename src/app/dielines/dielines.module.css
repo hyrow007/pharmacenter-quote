@@ -400,3 +400,72 @@ a.typeCard:focus-visible { outline: 2px solid var(--sage-500); outline-offset: 2
 .drawing :global(.s-stamp) { fill: #efeaf7; stroke: #5b4b9a; stroke-width: 0.3; stroke-dasharray: 0.9 0.5; }
 .drawing :global(.t-stamp) { font-family: var(--sans); font-size: 2.4px; font-weight: 700; fill: #5b4b9a; }
 .swStamp { border: 1px dashed #5b4b9a; background: #efeaf7; }
+
+/* ---- blister tooling library ---- */
+.libWrap { display: grid; gap: 22px; }
+.libTools {
+  grid-template-columns: minmax(220px, 1.2fr) auto auto;
+  align-items: end;
+  gap: 16px 22px;
+}
+.libTools > .hint { grid-column: 1 / -1; }
+@media (max-width: 900px) { .libTools { grid-template-columns: 1fr; } }
+.searchBox {
+  font: 500 15px var(--sans);
+  color: var(--ink-1);
+  background: var(--cream-soft);
+  border: 1px solid var(--stone);
+  border-radius: 8px;
+  padding: 9px 12px;
+  min-width: 0;
+}
+.searchBox:focus-visible { outline: 2px solid var(--sage-500); outline-offset: 2px; }
+.toolGrid {
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
+  gap: 18px;
+}
+.toolCard {
+  display: grid;
+  gap: 10px;
+  align-content: start;
+  background: var(--paper);
+  border: 1px solid var(--stone);
+  border-radius: 10px;
+  padding: 16px 16px 12px;
+  min-width: 0;
+}
+.toolHead { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.toolCode { font-family: var(--serif); font-weight: 600; font-size: 22px; color: var(--teal-900); }
+.toolBadge {
+  font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase;
+  color: var(--teal-700); background: var(--stone-2); border-radius: 999px; padding: 3px 9px;
+}
+.toolBadgeWarn { color: #9b2c2c; background: #f7e4e1; }
+.toolSvg { display: block; width: 100%; height: auto; background: var(--cream-soft); border-radius: 8px; }
+.toolRect { fill: var(--paper); stroke: var(--cut); stroke-width: 0.8; }
+.toolRectText { font: 600 9px var(--mono); fill: var(--ink-3); }
+.toolNoSize {
+  display: grid; place-items: center; aspect-ratio: 240 / 200;
+  background: var(--cream-soft); border-radius: 8px; color: var(--ink-3);
+}
+.toolSpecs { display: grid; gap: 4px; font-size: 13px; }
+.toolSpecs div { display: grid; grid-template-columns: 8.5em 1fr; gap: 10px; }
+.toolSpecs dt { color: var(--ink-3); }
+.toolSpecs dd { color: var(--ink-1); font-variant-numeric: tabular-nums; min-width: 0; overflow-wrap: anywhere; }
+.toolParts { border-top: 1px solid var(--stone); padding-top: 8px; font-size: 13px; }
+.toolParts summary { cursor: pointer; font-weight: 700; color: var(--teal-700); }
+.toolParts ul { list-style: none; display: grid; gap: 3px; margin-top: 8px; }
+.toolParts li { display: flex; justify-content: space-between; gap: 10px; }
+.toolParts li span:first-child { color: var(--ink-2); }
+.partYes { color: var(--sage-700); font-weight: 600; }
+.partNo { color: var(--ink-3); }
+.partBad { color: #9b2c2c; font-weight: 700; }
+.partShared { color: var(--teal-700); }
+.partNone { color: var(--ink-3); font-style: italic; }
+.partOther { color: var(--ink-1); }
+.libFoot { grid-column: 1 / -1; display: grid; gap: 8px; }
+.libActions { display: flex; flex-wrap: wrap; gap: 8px; }
+.libActions .chip { font-family: var(--sans); font-weight: 600; padding: 6px 14px; }
+.libActions .chip:disabled { opacity: 0.6; cursor: progress; }
