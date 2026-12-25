@@ -469,3 +469,20 @@ a.typeCard:focus-visible { outline: 2px solid var(--sage-500); outline-offset: 2
 .libActions { display: flex; flex-wrap: wrap; gap: 8px; }
 .libActions .chip { font-family: var(--sans); font-weight: 600; padding: 6px 14px; }
 .libActions .chip:disabled { opacity: 0.6; cursor: progress; }
+
+/* blister library: list view */
+.libTools { grid-template-columns: minmax(220px, 1.2fr) auto auto auto; }
+@media (max-width: 1100px) { .libTools { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 700px) { .libTools { grid-template-columns: 1fr; } }
+.toolTableWrap { display: grid; gap: 8px; overflow-x: auto; background: var(--paper); border: 1px solid var(--stone); border-radius: 10px; padding: 6px 0 10px; }
+.toolTableWrap > .hint { padding: 0 14px; }
+.toolTable { width: 100%; border-collapse: collapse; font-size: 13px; min-width: 860px; }
+.toolTable th {
+  text-align: left; font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase;
+  color: var(--ink-2); padding: 8px 10px; border-bottom: 1px solid var(--stone); background: var(--paper);
+}
+.toolTable td { padding: 7px 10px; border-bottom: 1px solid var(--stone-2); color: var(--ink-1); vertical-align: top; }
+.toolTable tbody tr:nth-child(even) td { background: var(--cream-soft); }
+.toolTable tbody tr:hover td { background: var(--stone-2); }
+.toolTable .num { text-align: right; font-variant-numeric: tabular-nums; }
+.toolTableCode { font-family: var(--serif); font-weight: 600; font-size: 15px; color: var(--teal-900); white-space: nowrap; }

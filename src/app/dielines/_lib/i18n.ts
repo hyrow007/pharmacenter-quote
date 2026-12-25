@@ -6,6 +6,13 @@
 import type { Lang } from "@/lib/i18n/dict";
 
 const en = {
+  blView: "View",
+  blViewCards: "Cards",
+  blViewList: "List",
+  blColCode: "Code",
+  blColStatus: "Status",
+  blFoilCol: "Foil",
+  blListPartsHint: "Change parts are on each card in Cards view, and in the Excel download.",
   blTitle: "Blister tooling library",
   blLede: "Every blister tooling format on file, with its card drawn to scale, counts, film widths and change parts. The blister dieline builder comes next.",
   blSearch: "Search",
@@ -208,6 +215,13 @@ const en = {
 export type DKey = keyof typeof en;
 
 const es = {
+  blView: "Vista",
+  blViewCards: "Tarjetas",
+  blViewList: "Lista",
+  blColCode: "Código",
+  blColStatus: "Estado",
+  blFoilCol: "Aluminio",
+  blListPartsHint: "Las piezas de cambio están en cada tarjeta de la vista Tarjetas y en el Excel.",
   blTitle: "Biblioteca de formatos de blíster",
   blLede: "Todos los formatos de blíster registrados, con la tarjeta dibujada a escala, conteos, anchos de película y piezas de cambio. El constructor de troqueles de blíster viene después.",
   blSearch: "Buscar",

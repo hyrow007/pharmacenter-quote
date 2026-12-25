@@ -4,7 +4,7 @@
 // list, searchable, each card drawn to scale. Read-only, local state only.
 // The blister dieline builder comes later, once cavity layouts are logged.
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { Lang } from "@/lib/i18n/dict";
 import { makeDT, type DKey } from "../_lib/i18n";
 import {
@@ -88,6 +88,23 @@ export default function BlisterLibrary({ lang }: { lang: Lang }) {
   const [group, setGroup] = useState<FormGroup>("all");
   const [showAll, setShowAll] = useState(false);
   const [busy, setBusy] = useState<"pdf" | "print" | null>(null);
+  // Cards or a compact table; remembered per browser, cards by default.
+  const [view, setView] = useState<"cards" | "list">("cards");
+  useEffect(() => {
+    try {
+      if (localStorage.getItem("dl-blister-view") === "list") setView("list");
+    } catch {
+      // storage blocked -- stay on cards
+    }
+  }, []);
+  const pickView = (v: "cards" | "list") => {
+    setView(v);
+    try {
+      localStorage.setItem("dl-blister-view", v);
+    } catch {
+      // not remembered, still switched
+    }
+  };
   const [fileError, setFileError] = useState(false);
 
   const partValue = (v: string) => {
@@ -133,6 +150,13 @@ export default function BlisterLibrary({ lang }: { lang: Lang }) {
                 {t(`blForm_${g}` as DKey)}
               </button>
             ))}
+          </div>
+        </div>
+        <div className={s.field}>
+          <span className={s.label}>{t("blView")}</span>
+          <div className={s.seg} role="group" aria-label={t("blView")}>
+            <button type="button" aria-pressed={view === "cards"} onClick={() => pickView("cards")}>{t("blViewCards")}</button>
+            <button type="button" aria-pressed={view === "list"} onClick={() => pickView("list")}>{t("blViewList")}</button>
           </div>
         </div>
         <div className={s.field}>
@@ -184,6 +208,46 @@ export default function BlisterLibrary({ lang }: { lang: Lang }) {
 
       {list.length === 0 ? (
         <p className={s.hint}>{t("blNone")}</p>
+      ) : view === "list" ? (
+        <div className={s.toolTableWrap}>
+          <table className={s.toolTable}>
+            <thead>
+              <tr>
+                <th>{t("blColCode")}</th>
+                <th>{t("blCard")} (mm)</th>
+                <th>{t("blCard")} (in)</th>
+                <th>{t("blDosage")}</th>
+                <th className={s.num}>{t("blPerCard")}</th>
+                <th className={s.num}>{t("blPerStroke")}</th>
+                <th className={s.num}>PVC</th>
+                <th className={s.num}>{t("blFoilCol")}</th>
+                <th>{t("blCustomer")}</th>
+                <th>{t("blColStatus")}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {list.map((f) => (
+                <tr key={f.code}>
+                  <td className={s.toolTableCode}>{f.code}</td>
+                  <td>{f.a !== null && f.b !== null ? `${f.a} × ${f.b}` : "—"}</td>
+                  <td>{f.a !== null && f.b !== null ? `${inch(f.a)} × ${inch(f.b)}` : "—"}</td>
+                  <td>{[f.form, f.shape].filter(Boolean).join(" · ") || "—"}</td>
+                  <td className={s.num}>{n(f.count)}</td>
+                  <td className={s.num}>{n(f.perStroke)}</td>
+                  <td className={s.num}>{n(f.pvc)}</td>
+                  <td className={s.num}>{n(f.foil)}</td>
+                  <td>{f.customer || "—"}</td>
+                  <td>
+                    {f.status === "active" ? t(STATUS_LABEL[f.status]) : (
+                      <span className={`${s.toolBadge} ${f.status === "replaced" ? s.toolBadgeWarn : ""}`}>{t(STATUS_LABEL[f.status])}</span>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p className={s.hint}>{t("blListPartsHint")}</p>
+        </div>
       ) : (
         <ul className={s.toolGrid}>
           {list.map((f) => (
