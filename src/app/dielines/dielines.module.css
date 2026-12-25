@@ -444,7 +444,7 @@ a.typeCard:focus-visible { outline: 2px solid var(--sage-500); outline-offset: 2
 }
 .toolBadgeWarn { color: #9b2c2c; background: #f7e4e1; }
 .toolSvg { display: block; width: 100%; height: auto; background: var(--cream-soft); border-radius: 8px; }
-.toolRect { fill: var(--paper); stroke: var(--cut); stroke-width: 0.8; }
+.toolRect { fill: var(--paper); stroke: #c0216a; stroke-width: 0.8; }
 .toolRectText { font: 600 9px var(--mono); fill: var(--ink-3); }
 .toolNoSize {
   display: grid; place-items: center; aspect-ratio: 240 / 200;
