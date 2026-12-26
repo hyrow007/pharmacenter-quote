@@ -217,10 +217,10 @@ export default function BlisterLibrary({ lang }: { lang: Lang }) {
                 <th>{t("blCard")} (mm)</th>
                 <th>{t("blCard")} (in)</th>
                 <th>{t("blDosage")}</th>
-                <th className={s.num}>{t("blPerCard")}</th>
-                <th className={s.num}>{t("blPerStroke")}</th>
-                <th className={s.num}>PVC</th>
-                <th className={s.num}>{t("blFoilCol")}</th>
+                <th className={s.toolNum}>{t("blPerCard")}</th>
+                <th className={s.toolNum}>{t("blPerStroke")}</th>
+                <th className={s.toolNum}>PVC</th>
+                <th className={s.toolNum}>{t("blFoilCol")}</th>
                 <th>{t("blCustomer")}</th>
                 <th>{t("blColStatus")}</th>
               </tr>
@@ -232,10 +232,10 @@ export default function BlisterLibrary({ lang }: { lang: Lang }) {
                   <td>{f.a !== null && f.b !== null ? `${f.a} × ${f.b}` : "—"}</td>
                   <td>{f.a !== null && f.b !== null ? `${inch(f.a)} × ${inch(f.b)}` : "—"}</td>
                   <td>{[f.form, f.shape].filter(Boolean).join(" · ") || "—"}</td>
-                  <td className={s.num}>{n(f.count)}</td>
-                  <td className={s.num}>{n(f.perStroke)}</td>
-                  <td className={s.num}>{n(f.pvc)}</td>
-                  <td className={s.num}>{n(f.foil)}</td>
+                  <td className={s.toolNum}>{n(f.count)}</td>
+                  <td className={s.toolNum}>{n(f.perStroke)}</td>
+                  <td className={s.toolNum}>{n(f.pvc)}</td>
+                  <td className={s.toolNum}>{n(f.foil)}</td>
                   <td>{f.customer || "—"}</td>
                   <td>
                     {f.status === "active" ? t(STATUS_LABEL[f.status]) : (

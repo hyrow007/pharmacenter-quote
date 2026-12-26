@@ -484,5 +484,5 @@ a.typeCard:focus-visible { outline: 2px solid var(--sage-500); outline-offset: 2
 .toolTable td { padding: 7px 10px; border-bottom: 1px solid var(--stone-2); color: var(--ink-1); vertical-align: top; }
 .toolTable tbody tr:nth-child(even) td { background: var(--cream-soft); }
 .toolTable tbody tr:hover td { background: var(--stone-2); }
-.toolTable .num { text-align: right; font-variant-numeric: tabular-nums; }
+.toolTable .toolNum { text-align: right; font-variant-numeric: tabular-nums; }
 .toolTableCode { font-family: var(--serif); font-weight: 600; font-size: 15px; color: var(--teal-900); white-space: nowrap; }
